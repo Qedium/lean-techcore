@@ -1,0 +1,6 @@
+name = "techcore"
+version = "0.1.0"
+defaultTargets = ["TechCore"]
+
+[[lean_lib]]
+name = "TechCore"

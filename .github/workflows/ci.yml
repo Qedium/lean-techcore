@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install elan & Lean toolchain
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" show
+
+      - name: Build TechCore (zero warnings)
+        run: |
+          lake build 2>&1 | tee build.log
+          if grep -E "warning:" build.log; then
+            echo "Build produced warnings!"
+            exit 1
+          fi
+
+      - name: Static scan for sorry / admit / custom axiom
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+
+          def strip_comments(text: str) -> str:
+              out = []
+              i, n, depth = 0, len(text), 0
+              while i < n:
+                  if depth == 0 and text[i:i+2] == '--':
+                      while i < n and text[i] != '\n':
+                          i += 1
+                  elif text[i:i+2] == '/-':
+                      depth += 1
+                      i += 2
+                  elif depth > 0 and text[i:i+2] == '-/':
+                      depth -= 1
+                      i += 2
+                  else:
+                      if depth == 0:
+                          out.append(text[i])
+                      i += 1
+              return ''.join(out)
+
+          bad = []
+          for p in sorted(pathlib.Path('.').rglob('*.lean')):
+              if '.lake' in p.parts:
+                  continue
+              clean = strip_comments(p.read_text(encoding='utf-8'))
+              if re.search(r'\b(sorry|admit)\b', clean):
+                  bad.append(f'{p}: contains sorry/admit')
+              if re.search(r'(?m)^\s*(?:private\s+|protected\s+)?axiom\b', clean):
+                  bad.append(f'{p}: contains custom axiom')
+          if bad:
+              print('\n'.join(bad))
+              sys.exit(1)
+          print('Static scan passed: 0 sorry, 0 admit, 0 custom axioms.')
+          PY
+
+      - name: Axiom whitelist audit
+        run: |
+          lake env lean TechCore/Audit.lean 2>&1 | tee audit.log
+          python3 - <<'PY'
+          import pathlib, re, sys
+
+          allowed = {'propext', 'Classical.choice', 'Quot.sound'}
+          lines = pathlib.Path('audit.log').read_text(encoding='utf-8').splitlines()
+          checked = 0
+          for line in lines:
+              if 'sorryAx' in line:
+                  print(f'Forbidden sorryAx: {line}')
+                  sys.exit(1)
+              m = re.match(r"^'([^']+)' depends on axioms: \[([^\]]*)\]$", line.strip())
+              if m:
+                  checked += 1
+                  used = {x.strip() for x in m.group(2).split(',') if x.strip()}
+                  extra = used - allowed
+                  if extra:
+                      print(f'Disallowed axioms on {m.group(1)}: {extra}')
+                      sys.exit(1)
+          if checked < 43:
+              print(f'Expected at least 43 audited theorems, found {checked}')
+              sys.exit(1)
+          print(f'Axiom audit passed: {checked} core theorems use only {sorted(allowed)}.')
+          PY
