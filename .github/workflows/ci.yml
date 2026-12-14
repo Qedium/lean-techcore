@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, master, feat/initial-techcore]
     tags: ['v*']
   pull_request:
 
@@ -14,7 +14,59 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Enforce Node 24 & SHA-pinned GitHub Actions
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+
+          min_major = {
+              'actions/checkout': 6,
+              'actions/setup-node': 6,
+              'actions/cache': 5,
+              'actions/upload-artifact': 6,
+              'actions/download-artifact': 7,
+              'actions/github-script': 8,
+              'actions/setup-python': 6,
+          }
+          uses_re = re.compile(r'^\s*(?:-\s*)?uses:\s*[\'"]?([^\s\'"#]+)[\'"]?(?:\s*#\s*(.*))?$')
+          sha_re = re.compile(r'^(?:[0-9a-f]{40}|[0-9a-f]{64})$', re.I)
+          errors = []
+
+          for p in sorted(pathlib.Path('.github').rglob('*.y*ml')):
+              for idx, raw in enumerate(p.read_text(encoding='utf-8').splitlines(), 1):
+                  if re.match(r'^\s*#', raw):
+                      continue
+                  m = uses_re.match(raw)
+                  if not m:
+                      continue
+                  target, comment = m.group(1), (m.group(2) or '').strip()
+                  if target.startswith('./') or target.startswith('docker://'):
+                      continue
+                  if '@' not in target:
+                      errors.append(f'{p}:{idx} missing ref: {target}')
+                      continue
+                  action_path, ref = target.rsplit('@', 1)
+                  repo_key = '/'.join(action_path.split('/')[:2])
+                  req = min_major.get(repo_key)
+                  if not sha_re.match(ref):
+                      errors.append(f'{p}:{idx} must pin full 40-char SHA-1 or 64-char SHA-256: {target}')
+                      continue
+                  if req is not None and comment:
+                      cm = re.search(r'\bv(\d+)(?:\.|\b)', comment, re.I)
+                      if cm and int(cm.group(1)) < req:
+                          errors.append(f'{p}:{idx} {repo_key} v{cm.group(1)} < v{req} (Node 24 required)')
+          if errors:
+              print('\n'.join(errors))
+              sys.exit(1)
+          print('Actions runtime & SHA pinning gate passed.')
+          PY
+
+      - name: Verify SSOT & unit tests
+        run: |
+          python3 scripts/verify_ssot.py
+          python3 -m unittest discover -s scripts
 
       - name: Install elan & Lean toolchain
         run: |
@@ -30,7 +82,15 @@ jobs:
             exit 1
           fi
 
-      - name: Static scan for sorry / admit / custom axiom
+      - name: Verify SpecCheck signature locks (zero warnings)
+        run: |
+          lake env lean TechCore/SpecCheck.lean 2>&1 | tee speccheck.log
+          if grep -E "warning:" speccheck.log; then
+            echo "SpecCheck produced warnings!"
+            exit 1
+          fi
+
+      - name: Static scan for sorry / admit / native_decide / custom axiom
         run: |
           python3 - <<'PY'
           import pathlib, re, sys
@@ -59,14 +119,14 @@ jobs:
               if '.lake' in p.parts:
                   continue
               clean = strip_comments(p.read_text(encoding='utf-8'))
-              if re.search(r'\b(sorry|admit)\b', clean):
-                  bad.append(f'{p}: contains sorry/admit')
+              if re.search(r'\b(sorry|admit|native_decide)\b', clean):
+                  bad.append(f'{p}: contains sorry/admit/native_decide')
               if re.search(r'(?m)^\s*(?:private\s+|protected\s+)?axiom\b', clean):
                   bad.append(f'{p}: contains custom axiom')
           if bad:
               print('\n'.join(bad))
               sys.exit(1)
-          print('Static scan passed: 0 sorry, 0 admit, 0 custom axioms.')
+          print('Static scan passed: 0 sorry, 0 admit, 0 native_decide, 0 custom axioms.')
           PY
 
       - name: Axiom whitelist audit

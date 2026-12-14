@@ -1,0 +1,44 @@
+# AGENTS.md — `Qedium/lean-techcore`
+
+This repository provides a **zero-Mathlib, pure-`Init`, zero-custom-axiom** undergraduate mathematics & tactics foundation library for **Lean 4.36.0**. All governance rules below are enforced mechanically by `scripts/verify_ssot.py`, `TechCore/SpecCheck.lean`, `TechCore/Audit.lean`, and GitHub Actions CI.
+
+## 1. Core Invariants
+
+1. **Toolchain & Zero External Dependencies**:
+   - Target `leanprover/lean4:v4.36.0` (single source of truth in `lean-toolchain`).
+   - Pure `Init` only: **zero Mathlib**, **zero external Lake dependencies** (`lake-manifest.json` must remain empty of external packages), keeping `.olean` size compact for browser `wasm32` runtimes and fast independent-kernel replay.
+2. **Soundness, Zero `sorry`, & Axiom Whitelist**:
+   - **Never** use `sorry`, `admit`, `native_decide` (`Lean.ofReduceBool` / `Lean.trustCompiler`), or custom `axiom` declarations anywhere in `TechCore.lean` or `TechCore/**/*.lean`.
+   - Every PR must pass `lake build` with **zero warnings**, static scan (`0 sorry`, `0 admit`, `0 native_decide`, `0` custom `axiom`), and `lake env lean TechCore/Audit.lean` (all audited theorems strictly within `[propext, Classical.choice, Quot.sound]`).
+3. **Specification Lock (`TechCore/SpecCheck.lean`)**:
+   - `TechCore/SpecCheck.lean` locks the exact type signatures of all core exported theorems and definitions.
+   - **Never** weaken a lock in `TechCore/SpecCheck.lean` to make a proof or refactor pass.
+4. **Independent Kernel Replay (`nanoda`)**:
+   - `.github/workflows/independent-kernel.yml` exports `TechCore` via `lean4export` and replays every proof term through the independent Rust type-checker **`nanoda`**.
+5. **Bidirectional SSOT Coupling (`scripts/verify_ssot.py`)**:
+   - `lean-toolchain` ⇄ `formalization.yaml` (`toolchain.lean`) ⇄ `README.md` & `README.zh-CN.md`
+   - `TechCore.lean` & `TechCore/**/*.lean` modules ⇄ `formalization.yaml` (`modules:`) ⇄ `README.md` & `README.zh-CN.md`
+   - `formalization.yaml` (`alignment.statements`) ⇄ `TechCore/Audit.lean` ⇄ `TechCore/SpecCheck.lean`
+   - Core CI workflows & scripts ⇄ `formalization.yaml`
+6. **GitHub Actions Node 24 & SHA Pinning**:
+   - GitHub Actions runners have deprecated Node.js 20.
+   - **Never** use Node 20 action versions (such as `actions/checkout@v4`). Always use Node 24-native actions pinned to full 40-char (SHA-1) or 64-char (SHA-256) commit SHAs (e.g. `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7`).
+7. **Bilingual Documentation**:
+   - Keep `README.md` and `README.zh-CN.md` 1:1 aligned.
+
+## 2. Local Verification Gate
+
+Run all gates locally before opening or updating a PR:
+
+```bash
+python3 scripts/verify_ssot.py
+python3 -m unittest discover -s scripts
+lake build
+lake env lean TechCore/SpecCheck.lean
+lake env lean TechCore/Audit.lean
+```
+
+## 3. Git & PR Hygiene
+
+- Stage files explicitly by name (`git add <file> ...`); never use `git add -A`, `git add .`, or `git commit -a`.
+- Keep scratch files, logs, and temporary outputs in `/tmp`, never inside the repository.
