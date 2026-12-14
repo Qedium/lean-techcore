@@ -10,9 +10,10 @@
 | --- | --- |
 | Lean 工具链 | `leanprover/lean4:v4.36.0` |
 | 外部依赖 | 无（仅依赖 Lean 4 内置 `Init`，零 Mathlib） |
-| 源码规模 | 5,367 行（`TechCore/Analysis/Nonstandard.lean` + `TechCore/Audit.lean`） |
+| 核心模块 | `TechCore/Analysis/Nonstandard.lean`、`TechCore/Audit.lean`、`TechCore/SpecCheck.lean` |
 | 编译产物 `.olean` 体积 | 约 5.64 MiB（适配 `wasm32` 浏览器端） |
 | 公理审计（43 条核心定理） | 严格仅依赖 `[propext, Classical.choice, Quot.sound]`，零 `sorry`、零自定义 `axiom` |
+| 独立内核重放 | 通过 `lean4export` + Rust `nanoda` 校验（`.github/workflows/independent-kernel.yml`） |
 
 ## 已涵盖模块（v0.1.0）
 
@@ -24,12 +25,17 @@
   - 完整求导法则（常数、恒等、加、数乘、乘、幂、除、链式法则 `comp`）、Fermat 极值定理、Rolle 定理（`nsa_rolle`）、拉格朗日中值定理（`nsa_mvt`）与单调性判定（`deriv_pos_mono`）；
   - 超有限 Riemann 积分（线性性、常数积分）与微积分基本定理（`nsa_ftc`）。
 
-## 本地构建与公理审计
+## 本地构建、SSOT 校验与公理审计
 
 ```bash
+python3 scripts/verify_ssot.py
+python3 -m unittest discover -s scripts
 lake build
+lake env lean TechCore/SpecCheck.lean
 lake env lean TechCore/Audit.lean
 ```
+
+结构化元数据由 `formalization.yaml` 统一维护，并由 `.github/workflows/ci.yml` 与 `AGENTS.md` 强制执行。
 
 ## 路线图
 

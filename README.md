@@ -10,9 +10,10 @@ A **zero-Mathlib, pure-`Init`, zero-custom-axiom** undergraduate mathematics & t
 | --- | --- |
 | Lean Toolchain | `leanprover/lean4:v4.36.0` |
 | External Dependencies | None (pure Lean 4 `Init` only, zero Mathlib) |
-| Source Size | 5,367 lines (`TechCore/Analysis/Nonstandard.lean` + `TechCore/Audit.lean`) |
+| Core Modules | `TechCore/Analysis/Nonstandard.lean`, `TechCore/Audit.lean`, `TechCore/SpecCheck.lean` |
 | Compiled `.olean` Footprint | ~5.64 MiB (`wasm32`-friendly) |
 | Axiom Audit (43 Core Theorems) | Strictly `[propext, Classical.choice, Quot.sound]` — zero `sorry`, zero custom `axiom` |
+| Independent Kernel Replay | Verified via `lean4export` + Rust `nanoda` (`.github/workflows/independent-kernel.yml`) |
 
 ## Modules Included (v0.1.0)
 
@@ -24,12 +25,17 @@ A **zero-Mathlib, pure-`Init`, zero-custom-axiom** undergraduate mathematics & t
   - Full differentiation calculus (`const`, `id`, `add`, `smul`, `mul`, `pow`, `div`, chain rule `comp`), Fermat's interior extremum theorem, Rolle's theorem (`nsa_rolle`), Mean Value Theorem (`nsa_mvt`), and monotonicity (`deriv_pos_mono`);
   - Hyperfinite Riemann integration (`nsaIntegral_add`, `nsaIntegral_smul`, `nsaIntegral_const`) and the Fundamental Theorem of Calculus (`nsa_ftc`).
 
-## Local Build & Axiom Audit
+## Local Build, SSOT & Axiom Audit
 
 ```bash
+python3 scripts/verify_ssot.py
+python3 -m unittest discover -s scripts
 lake build
+lake env lean TechCore/SpecCheck.lean
 lake env lean TechCore/Audit.lean
 ```
+
+Governance metadata is tracked in `formalization.yaml` and enforced in `.github/workflows/ci.yml` alongside `AGENTS.md`.
 
 ## Roadmap
 

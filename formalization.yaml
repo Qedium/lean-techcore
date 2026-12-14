@@ -1,0 +1,236 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathlib-initiative/formalization.yaml/main/schema/formalization.schema.json
+version: "v0.4"
+
+project:
+  name: "lean-techcore: Pure-Init Undergraduate Mathematics & Nonstandard Analysis Library"
+  description: >-
+    A zero-Mathlib, pure-Init, zero-custom-axiom undergraduate mathematics and tactics
+    foundation library for Lean 4.36.0, compact enough for browser wasm32 runtimes while
+    remaining 100% standard on desktop Lean.  Constructs ordered rationals Q, Cauchy-complete
+    reals R (Archimedean property, LUB, monotone convergence, nested intervals), Zorn-constructed
+    non-principal ultrafilter U, hyperreal field *ℝ, infinitesimal ε, standard part map st,
+    and undergraduate real & nonstandard calculus (sequence limits, IVT, EVT, differentiation,
+    Fermat/Rolle/MVT, hyperfinite Riemann integration, uniform continuity, and FTC).
+  license: "Apache-2.0 AND MulanPSL-2.0"
+  # Single source of truth: `lean-toolchain`.  `scripts/verify_ssot.py` fails if
+  # this differs from the pinned toolchain.
+  toolchain:
+    lean: "v4.36.0"
+  modules:
+    - "TechCore/Analysis/Nonstandard.lean"
+    - "TechCore/Audit.lean"
+    - "TechCore/SpecCheck.lean"
+
+classification:
+  arxiv: ["math.LO", "math.CA", "cs.LO"]
+
+status:
+  scope: >-
+    Formalized in v0.1.0: Ordered field Q, Cauchy-complete ordered field R (exists_lub,
+    monotone_bounded_converges, nested_intervals), Zorn's Lemma and non-principal ultrafilter U,
+    hyperreal field *ℝ with positive infinitesimal ε and standard part st, 7 zero-dependency
+    manual tactics, NSA sequence limits and equivalence with classical ε-N limits, IVT, EVT,
+    differential calculus (const, id, add, smul, mul, pow, div, comp, Fermat, Rolle, MVT,
+    monotonicity), hyperfinite Riemann integration, uniform continuity on compact intervals,
+    and Fundamental Theorem of Calculus (nsa_ftc).
+  sorry_count: 0
+  sorry_in_definitions: 0
+  axioms: []
+
+automation:
+  methods:
+    - method: "agent"
+      models: ["Gemini"]
+      framework: "Lean 4 (pure Init, zero Mathlib, zero external dependencies)"
+      tool_setup: >-
+        Validated by `lake build` (zero warnings), `TechCore/SpecCheck.lean`,
+        `TechCore/Audit.lean` (axiom whitelist `[propext, Classical.choice, Quot.sound]`),
+        `scripts/verify_ssot.py`, and independent Rust kernel replay (`nanoda`) via
+        `lean4export`.
+      hardware: "local machine + GitHub Actions"
+
+review:
+  status: "self-assessed"
+  reviewers: []
+  notes: >-
+    Every core theorem is verified by Lean 4's kernel (`lake build`, `TechCore/SpecCheck.lean`,
+    `TechCore/Audit.lean`) and replayed by the independent Rust kernel `nanoda` in
+    `.github/workflows/independent-kernel.yml`.  Governance and SSOT invariants are gated by
+    `.github/workflows/ci.yml`, `.github/dependabot.yml`, `scripts/verify_ssot.py`, and
+    `scripts/test_verify_ssot.py`.
+
+alignment:
+  namespace: "PureNSA"
+  statements:
+    - source: "Ordered field Q Archimedean property"
+      lean: "PureNSA.Q.archimedean"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Cauchy reals R Archimedean property"
+      lean: "PureNSA.R.archimedean"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Bisection limit bounds on R"
+      lean: "PureNSA.R.ofBisection_bounds"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Least upper bound completeness on R"
+      lean: "PureNSA.R.exists_lub"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Monotone bounded convergence on R"
+      lean: "PureNSA.R.monotone_bounded_converges"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Nested intervals theorem on R"
+      lean: "PureNSA.R.nested_intervals"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Zorn's lemma for subset chains"
+      lean: "PureNSA.Ultrafilter.zorn_subset"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Ultrafilter dichotomy on Nat"
+      lean: "PureNSA.Ultrafilter.U_ultra"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Positive hyperreal infinitesimal"
+      lean: "PureNSA.Hyperreal.eps_pos"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Infinitesimal smaller than every positive real"
+      lean: "PureNSA.Hyperreal.eps_lt_ofReal"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Standard part existence for finite hyperreals"
+      lean: "PureNSA.Hyperreal.standardPart_exists"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Standard part additivity"
+      lean: "PureNSA.Hyperreal.st_add"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Standard part multiplicativity"
+      lean: "PureNSA.Hyperreal.st_mul"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Standard part inverse"
+      lean: "PureNSA.Hyperreal.st_inv"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Standard part division"
+      lean: "PureNSA.Hyperreal.st_div"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Standard part of embedded real"
+      lean: "PureNSA.Hyperreal.st_ofReal"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "NSA continuity composition"
+      lean: "PureNSA.Hyperreal.nsaContinuousAt_comp"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "NSA continuity product"
+      lean: "PureNSA.Hyperreal.nsaContinuousAt_mul"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "NSA sequence limit uniqueness"
+      lean: "PureNSA.Hyperreal.nsaSeqLim_unique"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "NSA sequence limit addition"
+      lean: "PureNSA.Hyperreal.nsaSeqLim_add"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "NSA sequence limit multiplication"
+      lean: "PureNSA.Hyperreal.nsaSeqLim_mul"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Equivalence of NSA and classical ε-N sequence limits"
+      lean: "PureNSA.Hyperreal.nsaSeqLim_iff_seqLim"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Intermediate Value Theorem (IVT)"
+      lean: "PureNSA.Hyperreal.nsa_ivt"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Extreme Value Theorem (maximum)"
+      lean: "PureNSA.Hyperreal.nsa_evt"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Extreme Value Theorem (minimum)"
+      lean: "PureNSA.Hyperreal.nsa_evt_min"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Derivative of constant"
+      lean: "PureNSA.Hyperreal.hasNSADerivAt_const"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Derivative of identity"
+      lean: "PureNSA.Hyperreal.hasNSADerivAt_id"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Derivative of sum"
+      lean: "PureNSA.Hyperreal.hasNSADerivAt_add"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Derivative of scalar multiple"
+      lean: "PureNSA.Hyperreal.hasNSADerivAt_smul"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Derivative of square"
+      lean: "PureNSA.Hyperreal.hasNSADerivAt_sq"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Derivative product rule"
+      lean: "PureNSA.Hyperreal.hasNSADerivAt_mul"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Derivative power rule"
+      lean: "PureNSA.Hyperreal.hasNSADerivAt_pow"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Derivative quotient rule"
+      lean: "PureNSA.Hyperreal.hasNSADerivAt_div"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Derivative chain rule"
+      lean: "PureNSA.Hyperreal.hasNSADerivAt_comp"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Fermat interior extremum theorem"
+      lean: "PureNSA.Hyperreal.fermat_interior_extremum"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Rolle's theorem"
+      lean: "PureNSA.Hyperreal.nsa_rolle"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Mean Value Theorem"
+      lean: "PureNSA.Hyperreal.nsa_mvt"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Strict monotonicity from positive derivative"
+      lean: "PureNSA.Hyperreal.deriv_pos_mono"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Hyperfinite Riemann integral additivity"
+      lean: "PureNSA.Hyperreal.nsaIntegral_add"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Hyperfinite Riemann integral scalar linearity"
+      lean: "PureNSA.Hyperreal.nsaIntegral_smul"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Hyperfinite Riemann integral of constant"
+      lean: "PureNSA.Hyperreal.nsaIntegral_const"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Uniform continuity on compact intervals"
+      lean: "PureNSA.Hyperreal.nsa_uniform_cont_of_cont"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
+    - source: "Fundamental Theorem of Calculus (FTC)"
+      lean: "PureNSA.Hyperreal.nsa_ftc"
+      module: "TechCore.Analysis.Nonstandard"
+      status: "proved"
