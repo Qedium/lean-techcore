@@ -42,3 +42,10 @@ lake env lean TechCore/Audit.lean
 
 - Stage files explicitly by name (`git add <file> ...`); never use `git add -A`, `git add .`, or `git commit -a`.
 - Keep scratch files, logs, and temporary outputs in `/tmp`, never inside the repository.
+
+## 4. Doc Tavern v3（组织共用圆桌 + `lean-techcore` 专属小圆桌）
+
+- **Org Control Plane (SSOT)**: This repository mounts the shared organization-level Doc Tavern v3 base at [Qedium/.github `governance/doc-tavern`](https://github.com/Qedium/.github/tree/main/governance/doc-tavern) and its plugin registry [`DOMAIN_PLUGINS.md`](https://github.com/Qedium/.github/blob/main/governance/doc-tavern/DOMAIN_PLUGINS.md). **Do not duplicate persona prompt files into `lean-techcore`.**
+- **`lean-techcore` Mini-Roundtable Domain Plugin**: Mounted on top of `00` Dispatch Router + `07` Fact-Checker:
+  - **Lean 4 Kernel Purity & Axiom Auditor**: Audits zero `sorry` / `admit` / `native_decide`, zero unapproved custom axioms (strictly `[propext, Classical.choice, Quot.sound]` via `TechCore/Audit.lean`, `TechCore/SpecCheck.lean`, and independent `nanoda` replay), strict alignment with `lean-toolchain` and `formalization.yaml`, and downstream `Qedium/lean-init-ide` consumer contracts (zero-Mathlib pure `Init` and compact `wasm32` `.olean` footprint).
+- **Public Read-Only Archive**: Completed roundtable transcripts and decision records are archived in [Doc Tavern（文档酒馆）Discussions](https://github.com/Qedium/lean-init-ide/discussions/categories/doc-tavern-文档酒馆).
