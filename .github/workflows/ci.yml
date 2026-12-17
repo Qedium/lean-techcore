@@ -4,7 +4,12 @@ on:
   push:
     branches: [main, master, feat/initial-techcore]
     tags: ['v*']
+  merge_group:
   pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -15,66 +20,46 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Enforce Node 24 & SHA-pinned GitHub Actions
-        run: |
-          python3 - <<'PY'
-          import pathlib, re, sys
-
-          min_major = {
-              'actions/checkout': 6,
-              'actions/setup-node': 6,
-              'actions/cache': 5,
-              'actions/upload-artifact': 6,
-              'actions/download-artifact': 7,
-              'actions/github-script': 8,
-              'actions/setup-python': 6,
-          }
-          uses_re = re.compile(r'^\s*(?:-\s*)?uses:\s*[\'"]?([^\s\'"#]+)[\'"]?(?:\s*#\s*(.*))?$')
-          sha_re = re.compile(r'^(?:[0-9a-f]{40}|[0-9a-f]{64})$', re.I)
-          errors = []
-
-          for p in sorted(pathlib.Path('.github').rglob('*.y*ml')):
-              for idx, raw in enumerate(p.read_text(encoding='utf-8').splitlines(), 1):
-                  if re.match(r'^\s*#', raw):
-                      continue
-                  m = uses_re.match(raw)
-                  if not m:
-                      continue
-                  target, comment = m.group(1), (m.group(2) or '').strip()
-                  if target.startswith('./') or target.startswith('docker://'):
-                      continue
-                  if '@' not in target:
-                      errors.append(f'{p}:{idx} missing ref: {target}')
-                      continue
-                  action_path, ref = target.rsplit('@', 1)
-                  repo_key = '/'.join(action_path.split('/')[:2])
-                  req = min_major.get(repo_key)
-                  if not sha_re.match(ref):
-                      errors.append(f'{p}:{idx} must pin full 40-char SHA-1 or 64-char SHA-256: {target}')
-                      continue
-                  if req is not None and comment:
-                      cm = re.search(r'\bv(\d+)(?:\.|\b)', comment, re.I)
-                      if cm and int(cm.group(1)) < req:
-                          errors.append(f'{p}:{idx} {repo_key} v{cm.group(1)} < v{req} (Node 24 required)')
-          if errors:
-              print('\n'.join(errors))
-              sys.exit(1)
-          print('Actions runtime & SHA pinning gate passed.')
-          PY
+        run: python3 scripts/verify_pr_governance.py --actions-only
 
       - name: Verify SSOT & unit tests
         run: |
           python3 scripts/verify_ssot.py
-          python3 -m unittest discover -s scripts
+          python3 -m unittest discover -s scripts -v
+
+      - name: Route CI lanes (fail-closed manifest router)
+        id: route
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python3 scripts/ci_router.py \
+            --event "${EVENT_NAME}" \
+            --base-sha "${BASE_SHA}" \
+            --head-sha "${HEAD_SHA}" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Skip Lean kernel build on docs/governance-only PR
+        if: steps.route.outputs.run_lean_kernel != 'true'
+        run: |
+          echo "Lean kernel lane skipped (${{ steps.route.outputs.reason }}); governance checks passed."
 
       - name: Install elan & Lean toolchain
+        if: steps.route.outputs.run_lean_kernel == 'true'
         run: |
           curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           "$HOME/.elan/bin/elan" show
 
       - name: Build TechCore (zero warnings)
+        if: steps.route.outputs.run_lean_kernel == 'true'
         run: |
           lake build 2>&1 | tee build.log
           if grep -E "warning:" build.log; then
@@ -83,6 +68,7 @@ jobs:
           fi
 
       - name: Verify SpecCheck signature locks (zero warnings)
+        if: steps.route.outputs.run_lean_kernel == 'true'
         run: |
           lake env lean TechCore/SpecCheck.lean 2>&1 | tee speccheck.log
           if grep -E "warning:" speccheck.log; then
@@ -91,6 +77,7 @@ jobs:
           fi
 
       - name: Static scan for sorry / admit / native_decide / custom axiom
+        if: steps.route.outputs.run_lean_kernel == 'true'
         run: |
           python3 - <<'PY'
           import pathlib, re, sys
@@ -130,6 +117,7 @@ jobs:
           PY
 
       - name: Axiom whitelist audit
+        if: steps.route.outputs.run_lean_kernel == 'true'
         run: |
           lake env lean TechCore/Audit.lean 2>&1 | tee audit.log
           python3 - <<'PY'
