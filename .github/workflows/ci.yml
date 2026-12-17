@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master, feat/initial-techcore]
+    branches: [main, master]
     tags: ['v*']
   merge_group:
   pull_request:
@@ -13,6 +13,11 @@ concurrency:
 
 permissions:
   contents: read
+
+env:
+  # Immutable elan-init.sh pin: 40-char commit SHA + SHA-256 checksum.
+  ELAN_COMMIT: a39a93da45933cf1244b1cda1a300b5804366a15
+  ELAN_INIT_SHA256: 4e745b036b1b79a11c88efd607032cf10bf81ed51eada7a8428078975cb26727
 
 jobs:
   build-and-audit:
@@ -54,7 +59,12 @@ jobs:
       - name: Install elan & Lean toolchain
         if: steps.route.outputs.run_lean_kernel == 'true'
         run: |
-          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          set -euo pipefail
+          curl -sSfL --retry 5 --retry-connrefused \
+            "https://raw.githubusercontent.com/leanprover/elan/${ELAN_COMMIT}/elan-init.sh" -o elan-init.sh
+          echo "${ELAN_INIT_SHA256}  elan-init.sh" | sha256sum -c -
+          sh elan-init.sh -y --default-toolchain none
+          rm elan-init.sh
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           "$HOME/.elan/bin/elan" show
 
