@@ -1,0 +1,43 @@
+{
+  "schema": "qedium-ci-routes-v1",
+  "known_top_level_paths": [
+    "TechCore",
+    "TechCore.lean",
+    "formalization.yaml",
+    "lakefile.toml",
+    "lake-manifest.json",
+    "lean-toolchain",
+    "scripts",
+    ".github",
+    "AGENTS.md",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE",
+    "LICENSE-MULAN",
+    ".gitignore"
+  ],
+  "fail_closed_paths": [
+    ".github/ci-routes.json",
+    ".github/workflows/**"
+  ],
+  "lanes": {
+    "governance": {
+      "always": true,
+      "description": "Actions SHA pinning, SSOT verification, and Python unit tests",
+      "patterns": []
+    },
+    "lean_kernel": {
+      "always": false,
+      "description": "Lean 4.36 build, SpecCheck signature locks, static scan, and axiom whitelist audit",
+      "patterns": [
+        "TechCore/**",
+        "TechCore.lean",
+        "formalization.yaml",
+        "lakefile.toml",
+        "lake-manifest.json",
+        "lean-toolchain",
+        "scripts/verify_ssot.py"
+      ]
+    }
+  }
+}

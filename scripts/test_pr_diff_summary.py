@@ -1,0 +1,130 @@
+"""Unit tests for scripts/pr_diff_summary.py."""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import pr_diff_summary as pds  # noqa: E402
+
+
+class PrDiffSummaryTests(unittest.TestCase):
+    def test_docs_and_tests_only_gets_review_fast(self) -> None:
+        diff = """diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -1,0 +2,1 @@
++Docs update
+diff --git a/scripts/test_ci_router.py b/scripts/test_ci_router.py
+--- a/scripts/test_ci_router.py
++++ b/scripts/test_ci_router.py
+@@ -10,0 +11,2 @@
++    def test_new_case(self) -> None:
++        pass
+"""
+        report = pds.analyze_diff(["README.md", "scripts/test_ci_router.py"], diff)
+        self.assertFalse(report["l1_spec"]["hit"])
+        self.assertFalse(report["l2_tcb"]["hit"])
+        self.assertEqual(report["l3_entropy"]["python_test_delta"], 1)
+        self.assertEqual(report["labels"]["review"], "review:fast")
+        self.assertEqual(report["labels"]["impact"], [])
+
+    def test_proof_body_only_lean_edit_gets_review_standard(self) -> None:
+        diff = """diff --git a/TechCore/Analysis/Nonstandard.lean b/TechCore/Analysis/Nonstandard.lean
+--- a/TechCore/Analysis/Nonstandard.lean
++++ b/TechCore/Analysis/Nonstandard.lean
+@@ -100,2 +100,3 @@
+-  exact h1
++  -- refactored proof step
++  simpa using h1
+"""
+        report = pds.analyze_diff(["TechCore/Analysis/Nonstandard.lean"], diff)
+        self.assertFalse(report["l1_spec"]["hit"])
+        self.assertFalse(report["l2_tcb"]["hit"])
+        self.assertEqual(report["l3_entropy"]["lean_lines_net"], 1)
+        self.assertEqual(report["labels"]["review"], "review:standard")
+        self.assertEqual(report["labels"]["impact"], [])
+
+    def test_l1_theorem_declaration_and_spec_file_trigger_impact_spec_and_deep(self) -> None:
+        diff = """diff --git a/TechCore/Analysis/Nonstandard.lean b/TechCore/Analysis/Nonstandard.lean
+--- a/TechCore/Analysis/Nonstandard.lean
++++ b/TechCore/Analysis/Nonstandard.lean
+@@ -200,0 +201,2 @@
++theorem new_bound (x : Nat) : x = x := by
++  rfl
+"""
+        report = pds.analyze_diff(["TechCore/Analysis/Nonstandard.lean"], diff)
+        self.assertTrue(report["l1_spec"]["hit"])
+        self.assertEqual(report["l3_entropy"]["theorem_delta"], 1)
+        self.assertIn("impact:spec", report["labels"]["impact"])
+        self.assertEqual(report["labels"]["review"], "review:deep")
+
+        spec_report = pds.analyze_diff(["TechCore/SpecCheck.lean"], "")
+        self.assertTrue(spec_report["l1_spec"]["hit"])
+        self.assertIn("impact:spec", spec_report["labels"]["impact"])
+        self.assertEqual(spec_report["labels"]["review"], "review:deep")
+
+    def test_l2_sorry_and_tcb_files_trigger_impact_tcb_and_deep(self) -> None:
+        diff = """diff --git a/TechCore/Analysis/Nonstandard.lean b/TechCore/Analysis/Nonstandard.lean
+--- a/TechCore/Analysis/Nonstandard.lean
++++ b/TechCore/Analysis/Nonstandard.lean
+@@ -50,0 +51,2 @@
++  -- sorry in comment should be ignored
++  sorry
+"""
+        report = pds.analyze_diff(["TechCore/Analysis/Nonstandard.lean"], diff)
+        self.assertTrue(report["l2_tcb"]["hit"])
+        self.assertEqual(len(report["l2_tcb"]["unsafe_additions"]), 1)
+        self.assertEqual(report["l2_tcb"]["unsafe_additions"][0]["token"], "sorry")
+        self.assertIn("impact:tcb", report["labels"]["impact"])
+        self.assertEqual(report["labels"]["review"], "review:deep")
+
+        for tcb_path in (
+            "lean-toolchain",
+            "lakefile.toml",
+            "lake-manifest.json",
+            ".github/workflows/ci.yml",
+            "scripts/verify_ssot.py",
+        ):
+            r = pds.analyze_diff([tcb_path], "")
+            self.assertTrue(r["l2_tcb"]["hit"], f"expected impact:tcb for {tcb_path}")
+            self.assertIn("impact:tcb", r["labels"]["impact"])
+            self.assertEqual(r["labels"]["review"], "review:deep")
+
+    def test_comment_only_sorry_does_not_trigger_tcb(self) -> None:
+        diff = """diff --git a/TechCore/Analysis/Nonstandard.lean b/TechCore/Analysis/Nonstandard.lean
+--- a/TechCore/Analysis/Nonstandard.lean
++++ b/TechCore/Analysis/Nonstandard.lean
+@@ -10,0 +11,1 @@
++-- never use sorry or axiom here
+"""
+        report = pds.analyze_diff(["TechCore/Analysis/Nonstandard.lean"], diff)
+        self.assertFalse(report["l2_tcb"]["hit"])
+        self.assertEqual(report["l2_tcb"]["unsafe_additions"], [])
+
+    def test_python_test_drop_triggers_review_deep(self) -> None:
+        diff = """diff --git a/scripts/test_verify_ssot.py b/scripts/test_verify_ssot.py
+--- a/scripts/test_verify_ssot.py
++++ b/scripts/test_verify_ssot.py
+@@ -20,2 +20,0 @@
+-    def test_removed_case(self) -> None:
+-        pass
+"""
+        report = pds.analyze_diff(["scripts/test_verify_ssot.py"], diff)
+        self.assertTrue(report["l3_entropy"]["test_drop"])
+        self.assertEqual(report["l3_entropy"]["python_test_delta"], -1)
+        self.assertEqual(report["labels"]["review"], "review:deep")
+
+    def test_render_markdown_contains_sticky_marker(self) -> None:
+        report = pds.analyze_diff(["README.md"], "")
+        md = pds.render_markdown(report)
+        self.assertIn(pds.MARKER, md)
+        self.assertIn("`review:fast`", md)
+
+
+if __name__ == "__main__":
+    unittest.main()
