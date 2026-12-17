@@ -277,10 +277,39 @@ def render_markdown(report: dict[str, Any]) -> str:
 
     l1_status = "HIT (`impact:spec`)" if l1["hit"] else "Clean"
     l2_status = "HIT (`impact:tcb`)" if l2["hit"] else "Clean"
+    l1_status_zh = "命中（`impact:spec`）" if l1["hit"] else "无变更"
+    l2_status_zh = "命中（`impact:tcb`）" if l2["hit"] else "无变更"
     label_badges = ", ".join(f"`{lbl}`" for lbl in labels["all"])
 
     lines = [
         MARKER,
+        "<details>",
+        "<summary>简体中文</summary>",
+        "",
+        "### Lean 形式化 PR 结构化变更雷达（零 LLM · L1 / L2 / L3）",
+        "",
+        f"**自动标签：** {label_badges}",
+        "",
+        "| 层级 | 变更面 | 状态 / 指标 |",
+        "| --- | --- | --- |",
+        (
+            f"| **L1** | 定理与规范表面 | {l1_status_zh} — "
+            f"规范文件：{len(l1['spec_files'])}，声明 +{len(l1['declarations_added'])} / -{len(l1['declarations_removed'])} |"
+        ),
+        (
+            f"| **L2** | 内核与 TCB 边界 | {l2_status_zh} — "
+            f"TCB 文件：{len(l2['tcb_files'])}，不安全词元：{len(l2['unsafe_additions'])} |"
+        ),
+        (
+            f"| **L3** | 证明熵值与测试 | "
+            f"`.lean` 行数：{format_signed(l3['lean_lines_net'])} "
+            f"(+{l3['lean_lines_added']}/-{l3['lean_lines_deleted']})，"
+            f"定理数：{format_signed(l3['theorem_delta'])}，"
+            f"Python 单测：{format_signed(l3['python_test_delta'])} |"
+        ),
+        "",
+        "</details>",
+        "",
         "### Lean Formalization PR Diff Summary (Zero-LLM L1/L2/L3)",
         "",
         f"**Assigned Labels:** {label_badges}",
