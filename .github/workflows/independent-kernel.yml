@@ -20,14 +20,6 @@ on:
   merge_group:
   pull_request:
     branches: [ main, master ]
-    paths:
-      - 'TechCore/**'
-      - 'TechCore.lean'
-      - 'lakefile.toml'
-      - 'lake-manifest.json'
-      - 'lean-toolchain'
-      - 'formalization.yaml'
-      - '.github/workflows/independent-kernel.yml'
   schedule:
     - cron: '0 3 * * 1'
 
@@ -47,8 +39,46 @@ env:
   ELAN_INIT_SHA256: 4e745b036b1b79a11c88efd607032cf10bf81ed51eada7a8428078975cb26727
 
 jobs:
+  detect:
+    name: nanoda path detection
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_nanoda: ${{ steps.check.outputs.run_nanoda }}
+    steps:
+      - name: Checkout repository
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Determine whether Lean/kernel files changed
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" != "pull_request" ]; then
+            echo "run_nanoda=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "${BASE_SHA}" ] || [ -z "${HEAD_SHA}" ]; then
+            echo "run_nanoda=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "${BASE_SHA}...${HEAD_SHA}" | grep -Eq '^(TechCore/|TechCore\.lean$|lakefile\.toml$|lake-manifest\.json$|lean-toolchain$|formalization\.yaml$|\.github/workflows/independent-kernel\.yml$)'; then
+            echo "run_nanoda=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_nanoda=false" >> "$GITHUB_OUTPUT"
+          fi
+
   nanoda-check:
     name: nanoda check (TechCore)
+    needs: [ detect ]
+    if: needs.detect.outputs.run_nanoda == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -124,9 +154,28 @@ jobs:
 
   nanoda:
     name: nanoda independent kernel
-    needs: [ nanoda-check ]
-    if: always() && needs['nanoda-check'].result == 'success'
+    needs: [ detect, nanoda-check ]
+    if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: Independent kernel verified
-        run: echo "TechCore export passed nanoda independent kernel check."
+      - name: Evaluate independent kernel gate
+        env:
+          DETECT_RESULT: ${{ needs.detect.result }}
+          RUN_NANODA: ${{ needs.detect.outputs.run_nanoda }}
+          CHECK_RESULT: ${{ needs.nanoda-check.result }}
+        run: |
+          set -euo pipefail
+          if [ "${DETECT_RESULT}" != "success" ]; then
+            echo "::error::nanoda path detection failed (${DETECT_RESULT})."
+            exit 1
+          fi
+          if [ "${RUN_NANODA}" = "true" ]; then
+            if [ "${CHECK_RESULT}" != "success" ]; then
+              echo "::error::nanoda check (TechCore) did not succeed (${CHECK_RESULT})."
+              exit 1
+            fi
+            echo "TechCore export passed nanoda independent kernel check."
+          else
+            echo "No Lean or kernel files changed; nanoda independent kernel gate passed."
+          fi
