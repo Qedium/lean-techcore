@@ -53,6 +53,24 @@ class VerifySsotTests(unittest.TestCase):
             )
             self.assertEqual(ssot.check_doc_governance_invariants(tmp), [])
 
+    def test_spec_lock_matching_is_declaration_level_and_ignores_comments(self) -> None:
+        spec = """
+        example (A : Nat → Prop) : U A ∨ U (fun n => ¬ A n) := U_ultra A
+        example (q : Q) : ∃ n : Nat, q < Q.ofNat n := Q.archimedean q
+        example (k : Nat) : ¬ U (fun n => n = k) := U_not_singleton k
+        -- example (k : Nat) : ¬ U (fun n => n = k) := U_cofinite
+        /- example : True := U_isFilter -/
+        """
+        self.assertTrue(ssot.spec_locks_declaration(spec, "PureNSA.Ultrafilter.U_ultra"))
+        self.assertTrue(ssot.spec_locks_declaration(spec, "PureNSA.Q.archimedean"))
+        self.assertTrue(ssot.spec_locks_declaration(spec, "PureNSA.Ultrafilter.U_not_singleton"))
+        # 注释里的定理名、长标识符前缀以及错误命名空间的限定名都不能冒充签名锁。
+        self.assertFalse(ssot.spec_locks_declaration(spec, "PureNSA.Ultrafilter.U_cofinite"))
+        self.assertFalse(ssot.spec_locks_declaration(spec, "PureNSA.Ultrafilter.U_isFilter"))
+        self.assertFalse(ssot.spec_locks_declaration(spec, "PureNSA.Ultrafilter.U_ultra_extra"))
+        self.assertFalse(ssot.spec_locks_declaration(spec, "PureNSA.R.archimedean"))
+        self.assertFalse(ssot.spec_locks_declaration("example : True := trivial", "PureNSA.Ultrafilter.U_ultra"))
+
     def test_verify_ssot_passes_on_workspace(self) -> None:
         ssot.failures.clear()
         self.assertEqual(ssot.main(), 0)

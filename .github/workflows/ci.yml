@@ -116,14 +116,24 @@ jobs:
               if '.lake' in p.parts:
                   continue
               clean = strip_comments(p.read_text(encoding='utf-8'))
-              if re.search(r'\b(sorry|admit|native_decide)\b', clean):
-                  bad.append(f'{p}: contains sorry/admit/native_decide')
-              if re.search(r'(?m)^\s*(?:private\s+|protected\s+)?axiom\b', clean):
+              banned = re.search(
+                  r'\b(sorry|admit|native_decide|unsafe|implemented_by|extern|partial|opaque)\b',
+                  clean,
+              )
+              if banned:
+                  bad.append(f'{p}: contains forbidden keyword {banned.group(1)}')
+              if re.search(
+                  r'(?m)^\s*(?:(?:@\[[^\]]*\]|(?:private|protected|noncomputable))\s*)*axiom\b',
+                  clean,
+              ):
                   bad.append(f'{p}: contains custom axiom')
           if bad:
               print('\n'.join(bad))
               sys.exit(1)
-          print('Static scan passed: 0 sorry, 0 admit, 0 native_decide, 0 custom axioms.')
+          print(
+              'Static scan passed: 0 sorry/admit/native_decide/unsafe/implemented_by/'
+              'extern/partial/opaque, 0 custom axioms.'
+          )
           PY
 
       - name: Axiom whitelist audit
@@ -148,8 +158,13 @@ jobs:
                   if extra:
                       print(f'Disallowed axioms on {m.group(1)}: {extra}')
                       sys.exit(1)
-          if checked < 43:
-              print(f'Expected at least 43 audited theorems, found {checked}')
+          formalization = pathlib.Path('formalization.yaml').read_text(encoding='utf-8')
+          expected = len(re.findall(r'(?m)^\s*lean:\s*"PureNSA\.[^"]+"\s*$', formalization))
+          if expected == 0:
+              print('formalization.yaml lists no alignment theorems to audit')
+              sys.exit(1)
+          if checked < expected:
+              print(f'Expected at least {expected} audited theorems from formalization.yaml, found {checked}')
               sys.exit(1)
           print(f'Axiom audit passed: {checked} core theorems use only {sorted(allowed)}.')
           PY

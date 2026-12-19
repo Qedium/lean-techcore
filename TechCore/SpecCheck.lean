@@ -59,6 +59,25 @@ example (a b : Nat → R)
 
 end RCheck
 
+/-! ## `PureNSA.Hypernat` (Hypernatural Equivalence & Infinite Hypernaturals) -/
+
+namespace HypNatCheck
+
+open PureNSA
+
+example (f : Nat → Nat) : HypNatEquiv f f := hypNatEquiv_refl f
+
+example {f g : Nat → Nat} (h : HypNatEquiv f g) : HypNatEquiv g f :=
+  hypNatEquiv_symm h
+
+example {f g h : Nat → Nat} (h1 : HypNatEquiv f g) (h2 : HypNatEquiv g h) :
+    HypNatEquiv f h :=
+  hypNatEquiv_trans h1 h2
+
+example : Hypernat.IsInfinite Hypernat.omega := Hypernat.omega_isInfinite
+
+end HypNatCheck
+
 /-! ## `PureNSA.Ultrafilter` (Zorn's Lemma & Non-Principal Ultrafilter) -/
 
 namespace UltrafilterCheck
@@ -75,6 +94,18 @@ example {α : Type} (S : (α → Prop) → Prop) (bot : α → Prop)
 
 example (A : Nat → Prop) : U A ∨ U (fun n => ¬A n) :=
   U_ultra A
+
+example :
+    ∃ U : (Nat → Prop) → Prop,
+      IsFilter U ∧ Subset Frechet U ∧ ∀ A : Nat → Prop, U A ∨ U (fun n => ¬ A n) :=
+  exists_nonprincipal_ultrafilter
+
+example : IsFilter U := U_isFilter
+
+example {A : Nat → Prop} (h : ∃ N : Nat, ∀ n : Nat, N ≤ n → A n) : U A :=
+  U_cofinite h
+
+example (k : Nat) : ¬ U (fun n => n = k) := U_not_singleton k
 
 end UltrafilterCheck
 
