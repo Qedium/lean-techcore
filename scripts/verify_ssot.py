@@ -88,6 +88,49 @@ def normalise(text: str) -> str:
     return re.sub(r"\s+", "", text)
 
 
+def strip_lean_comments(text: str) -> str:
+    """Drop `--` line comments and nested `/- ... -/` block comments."""
+    out: list[str] = []
+    i, n, depth = 0, len(text), 0
+    while i < n:
+        if depth == 0 and text[i : i + 2] == "--":
+            while i < n and text[i] != "\n":
+                i += 1
+        elif text[i : i + 2] == "/-":
+            depth += 1
+            i += 2
+        elif depth > 0 and text[i : i + 2] == "-/":
+            depth -= 1
+            i += 2
+        else:
+            if depth == 0:
+                out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
+def spec_locks_declaration(spec_text: str, fq_name: str) -> bool:
+    """Return whether `SpecCheck.lean` locks `fq_name` as a proof term declaration.
+
+    Matches declaration-level references such as `:= U_ultra A` (short name),
+    `:= Q.archimedean q` (namespace-qualified), or the full `PureNSA.*` name
+    immediately after `:=` (optionally through `by exact`), while ignoring
+    comments and longer identifier prefixes/suffixes.
+    """
+    clean = strip_lean_comments(spec_text)
+    short = fq_name.rsplit(".", 1)[-1]
+    namespace_tail = fq_name.split(".", 1)[1] if "." in fq_name else fq_name
+    alternatives = sorted(
+        {re.escape(fq_name), re.escape(namespace_tail), re.escape(short)},
+        key=len,
+        reverse=True,
+    )
+    pattern = re.compile(
+        rf":=\s*(?:by\s+)?(?:exact\s+)?(?:{'|'.join(alternatives)})(?![A-Za-z0-9_'])"
+    )
+    return bool(pattern.search(clean))
+
+
 def check_required_files() -> None:
     for rel in REQUIRED_FILES:
         if not (ROOT / rel).is_file():
@@ -191,12 +234,16 @@ def check_alignment_theorems() -> None:
         fail("formalization.yaml must list alignment statements under `alignment.statements`")
         return
 
+    clean_audit = strip_lean_comments(audit)
     for fq_name in statements:
-        short = fq_name.split(".")[-1]
-        if f"#print axioms {fq_name}" not in audit:
+        audit_pattern = re.compile(rf"#print axioms {re.escape(fq_name)}(?![A-Za-z0-9_'])")
+        if not audit_pattern.search(clean_audit):
             fail(f"alignment theorem `{fq_name}` missing `#print axioms` in TechCore/Audit.lean")
-        if short not in spec:
-            fail(f"alignment theorem `{fq_name}` missing signature lock in TechCore/SpecCheck.lean")
+        if not spec_locks_declaration(spec, fq_name):
+            fail(
+                f"alignment theorem `{fq_name}` missing declaration-level signature lock "
+                "in TechCore/SpecCheck.lean"
+            )
 
 
 def check_ci_artifacts() -> None:

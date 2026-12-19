@@ -10,6 +10,14 @@ import TechCore
 #print axioms PureNSA.R.ofBisection_bounds
 #print axioms PureNSA.Ultrafilter.zorn_subset
 #print axioms PureNSA.Ultrafilter.U_ultra
+#print axioms PureNSA.hypNatEquiv_refl
+#print axioms PureNSA.hypNatEquiv_symm
+#print axioms PureNSA.hypNatEquiv_trans
+#print axioms PureNSA.Hypernat.omega_isInfinite
+#print axioms PureNSA.Ultrafilter.exists_nonprincipal_ultrafilter
+#print axioms PureNSA.Ultrafilter.U_isFilter
+#print axioms PureNSA.Ultrafilter.U_cofinite
+#print axioms PureNSA.Ultrafilter.U_not_singleton
 #print axioms PureNSA.Hyperreal.eps_pos
 #print axioms PureNSA.Hyperreal.eps_lt_ofReal
 #print axioms PureNSA.Hyperreal.standardPart_exists
