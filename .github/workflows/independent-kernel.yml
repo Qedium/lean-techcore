@@ -144,8 +144,13 @@ jobs:
             "export_file_path": "$RUNNER_TEMP/techcore.export",
             "use_stdin": false,
             "num_threads": 4,
-            "unsafe_permit_all_axioms": true,
-            "unpermitted_axiom_hard_error": false,
+            "unsafe_permit_all_axioms": false,
+            "permitted_axioms": [
+              "propext",
+              "Classical.choice",
+              "Quot.sound"
+            ],
+            "unpermitted_axiom_hard_error": true,
             "nat_extension": true,
             "string_extension": true
           }
