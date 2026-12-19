@@ -33,7 +33,7 @@ diff --git a/scripts/test_ci_router.py b/scripts/test_ci_router.py
         self.assertEqual(report["labels"]["review"], "review:fast")
         self.assertEqual(report["labels"]["impact"], [])
 
-    def test_proof_body_only_lean_edit_gets_review_standard(self) -> None:
+    def test_proof_body_only_lean_edit_gets_review_fast(self) -> None:
         diff = """diff --git a/TechCore/Analysis/Nonstandard.lean b/TechCore/Analysis/Nonstandard.lean
 --- a/TechCore/Analysis/Nonstandard.lean
 +++ b/TechCore/Analysis/Nonstandard.lean
@@ -46,8 +46,63 @@ diff --git a/scripts/test_ci_router.py b/scripts/test_ci_router.py
         self.assertFalse(report["l1_spec"]["hit"])
         self.assertFalse(report["l2_tcb"]["hit"])
         self.assertEqual(report["l3_entropy"]["lean_lines_net"], 1)
-        self.assertEqual(report["labels"]["review"], "review:standard")
+        self.assertEqual(report["labels"]["review"], "review:fast")
         self.assertEqual(report["labels"]["impact"], [])
+
+    def test_pure_module_split_cancels_l1_declarations_and_gets_review_fast(self) -> None:
+        diff = """diff --git a/TechCore/Analysis/Old.lean b/TechCore/Analysis/Old.lean
+--- a/TechCore/Analysis/Old.lean
++++ b/TechCore/Analysis/Old.lean
+@@ -10,4 +10,0 @@
+-theorem helper_bound (x : Nat) : x = x := by
+-  rfl
+-def helper_val (n : Nat) : Nat := n + 1
+-  -- moved out
+diff --git a/TechCore/Analysis/New.lean b/TechCore/Analysis/New.lean
+--- a/TechCore/Analysis/New.lean
++++ b/TechCore/Analysis/New.lean
+@@ -1,0 +1,4 @@
++theorem   helper_bound (x : Nat) : x = x := by -- moved comment
++  rfl
++def helper_val (n : Nat) : Nat := n + 1
++  -- moved in
+"""
+        report = pds.analyze_diff(
+            ["TechCore/Analysis/Old.lean", "TechCore/Analysis/New.lean"], diff
+        )
+        self.assertFalse(report["l1_spec"]["hit"])
+        self.assertEqual(report["l1_spec"]["declarations_added"], [])
+        self.assertEqual(report["l1_spec"]["declarations_removed"], [])
+        self.assertEqual(report["l1_spec"]["declarations_moved_count"], 2)
+        self.assertFalse(report["l2_tcb"]["hit"])
+        self.assertEqual(report["labels"]["review"], "review:fast")
+        self.assertEqual(report["labels"]["impact"], [])
+        md = pds.render_markdown(report)
+        self.assertIn("moved: 2", md)
+
+    def test_moving_declaration_with_modified_signature_triggers_deep(self) -> None:
+        diff = """diff --git a/TechCore/Analysis/Old.lean b/TechCore/Analysis/Old.lean
+--- a/TechCore/Analysis/Old.lean
++++ b/TechCore/Analysis/Old.lean
+@@ -10,2 +10,0 @@
+-theorem helper_bound (x : Nat) : x = x := by
+-  rfl
+diff --git a/TechCore/Analysis/New.lean b/TechCore/Analysis/New.lean
+--- a/TechCore/Analysis/New.lean
++++ b/TechCore/Analysis/New.lean
+@@ -1,0 +1,2 @@
++theorem helper_bound (x : Int) : x = x := by
++  rfl
+"""
+        report = pds.analyze_diff(
+            ["TechCore/Analysis/Old.lean", "TechCore/Analysis/New.lean"], diff
+        )
+        self.assertTrue(report["l1_spec"]["hit"])
+        self.assertEqual(report["l1_spec"]["declarations_moved_count"], 0)
+        self.assertEqual(len(report["l1_spec"]["declarations_added"]), 1)
+        self.assertEqual(len(report["l1_spec"]["declarations_removed"]), 1)
+        self.assertIn("impact:spec", report["labels"]["impact"])
+        self.assertEqual(report["labels"]["review"], "review:deep")
 
     def test_l1_theorem_declaration_and_spec_file_trigger_impact_spec_and_deep(self) -> None:
         diff = """diff --git a/TechCore/Analysis/Nonstandard.lean b/TechCore/Analysis/Nonstandard.lean
@@ -63,10 +118,11 @@ diff --git a/scripts/test_ci_router.py b/scripts/test_ci_router.py
         self.assertIn("impact:spec", report["labels"]["impact"])
         self.assertEqual(report["labels"]["review"], "review:deep")
 
-        spec_report = pds.analyze_diff(["TechCore/SpecCheck.lean"], "")
-        self.assertTrue(spec_report["l1_spec"]["hit"])
-        self.assertIn("impact:spec", spec_report["labels"]["impact"])
-        self.assertEqual(spec_report["labels"]["review"], "review:deep")
+        for spec_file in ("TechCore/SpecCheck.lean", "TechCore/Audit.lean"):
+            spec_report = pds.analyze_diff([spec_file], "")
+            self.assertTrue(spec_report["l1_spec"]["hit"], f"expected impact:spec for {spec_file}")
+            self.assertIn("impact:spec", spec_report["labels"]["impact"])
+            self.assertEqual(spec_report["labels"]["review"], "review:deep")
 
     def test_l2_sorry_and_tcb_files_trigger_impact_tcb_and_deep(self) -> None:
         diff = """diff --git a/TechCore/Analysis/Nonstandard.lean b/TechCore/Analysis/Nonstandard.lean

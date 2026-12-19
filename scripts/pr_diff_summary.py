@@ -4,8 +4,9 @@
 Zero external dependencies. Analyzes a git diff (`--base-ref` .. `--head-ref`)
 and produces:
 - L1 (Theorem & Spec Surface): changes to `TechCore/SpecCheck.lean`,
-  `formalization.yaml`, or `theorem`/`lemma`/`def`/`structure` declarations in
-  `TechCore/**/*.lean` -> `impact:spec`.
+  `TechCore/Audit.lean`, `formalization.yaml`, or net (multiset-canceled)
+  `theorem`/`lemma`/`def`/`structure` declarations in `TechCore/**/*.lean` ->
+  `impact:spec`.
 - L2 (Kernel & TCB Boundary): additions of `sorry`, `admit`, `native_decide`,
   or `axiom` in `.lean` diffs, or edits to `lean-toolchain`, `lakefile.toml`,
   `lake-manifest.json`, `.github/workflows/**`, or non-test `scripts/**` ->
@@ -14,8 +15,9 @@ and produces:
   count delta, and Python unit test (`def test_`) count delta.
 
 Assigns:
-- `review:fast` (docs/tests only, zero spec/TCB hit, no test drop)
-- `review:standard` (internal proof-body or non-TCB code edits)
+- `review:fast` (zero L1 spec hit, zero L2 TCB/unsafe hit, zero Python test drop —
+  covers docs/tests-only and pure Lean proof-body / module-split refactors verified
+  by `nanoda` kernel replay in CI)
 - `review:deep` (`impact:tcb` or `impact:spec` or Python test count drop)
 plus applicable `impact:spec` / `impact:tcb` labels.
 """
@@ -27,6 +29,7 @@ import json
 import re
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +37,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MARKER = "<!-- qedium-pr-diff-summary -->"
 SCHEMA = "qedium-pr-diff-v1"
 
-SPEC_FILES = {"TechCore/SpecCheck.lean", "formalization.yaml"}
+SPEC_FILES = {"TechCore/SpecCheck.lean", "TechCore/Audit.lean", "formalization.yaml"}
 TCB_EXACT_FILES = {"lean-toolchain", "lakefile.toml", "lake-manifest.json"}
 DOCS_EXACT_FILES = {"LICENSE", "LICENSE-MULAN", ".gitignore"}
 
@@ -99,6 +102,11 @@ def strip_lean_line_comment(line: str) -> str:
     return without_block
 
 
+def normalize_decl_line(line: str) -> str:
+    """Collapse whitespace in a comment-stripped Lean declaration line."""
+    return " ".join(line.split())
+
+
 def parse_unified_diff(diff_text: str) -> dict[str, dict[str, list[str]]]:
     """Parse `git diff -U0` into `{path: {'added': [...], 'removed': [...]}}`."""
     per_file: dict[str, dict[str, list[str]]] = {}
@@ -147,8 +155,8 @@ def analyze_diff(
 
     # L1: Theorem & Spec Surface
     spec_files_touched = [f for f in norm_files if f in SPEC_FILES]
-    decl_added: list[str] = []
-    decl_removed: list[str] = []
+    raw_decl_added: list[tuple[str, str]] = []
+    raw_decl_removed: list[tuple[str, str]] = []
 
     # L2: Kernel & TCB Boundary
     tcb_files_touched = [f for f in norm_files if is_tcb_file(f)]
@@ -179,7 +187,9 @@ def analyze_diff(
                 if in_techcore:
                     dm = DECL_RE.match(clean)
                     if dm:
-                        decl_added.append(f"{path}: {dm.group(1)} {dm.group(2)}")
+                        raw_decl_added.append(
+                            (normalize_decl_line(clean), f"{path}: {dm.group(1)} {dm.group(2)}")
+                        )
                 if THEOREM_LEMMA_RE.match(clean):
                     theorems_added += 1
                 um = UNSAFE_TERM_RE.search(clean)
@@ -195,7 +205,9 @@ def analyze_diff(
                 if in_techcore:
                     dm = DECL_RE.match(clean)
                     if dm:
-                        decl_removed.append(f"{path}: {dm.group(1)} {dm.group(2)}")
+                        raw_decl_removed.append(
+                            (normalize_decl_line(clean), f"{path}: {dm.group(1)} {dm.group(2)}")
+                        )
                 if THEOREM_LEMMA_RE.match(clean):
                     theorems_removed += 1
 
@@ -207,7 +219,29 @@ def analyze_diff(
                 if PY_TEST_DEF_RE.match(line):
                     py_tests_removed += 1
 
-    l1_hit = bool(spec_files_touched or decl_added or decl_removed)
+    # Multiset-cancel identical normalized declaration lines moved across files.
+    added_counts = Counter(sig for sig, _ in raw_decl_added)
+    removed_counts = Counter(sig for sig, _ in raw_decl_removed)
+    moved_counts = added_counts & removed_counts
+    declarations_moved_count = sum(moved_counts.values())
+
+    cancel_add = Counter(moved_counts)
+    net_decl_added: list[str] = []
+    for sig, label in raw_decl_added:
+        if cancel_add[sig] > 0:
+            cancel_add[sig] -= 1
+        else:
+            net_decl_added.append(label)
+
+    cancel_rem = Counter(moved_counts)
+    net_decl_removed: list[str] = []
+    for sig, label in raw_decl_removed:
+        if cancel_rem[sig] > 0:
+            cancel_rem[sig] -= 1
+        else:
+            net_decl_removed.append(label)
+
+    l1_hit = bool(spec_files_touched or net_decl_added or net_decl_removed)
     l2_hit = bool(tcb_files_touched or unsafe_additions)
     lean_lines_net = lean_added_lines - lean_removed_lines
     theorem_delta = theorems_added - theorems_removed
@@ -222,10 +256,8 @@ def analyze_diff(
 
     if l2_hit or l1_hit or test_drop:
         review_label = "review:deep"
-    elif norm_files and all(is_docs_or_test_file(f) for f in norm_files):
-        review_label = "review:fast"
     else:
-        review_label = "review:standard"
+        review_label = "review:fast"
 
     all_labels = [review_label, *impact_labels]
 
@@ -237,8 +269,9 @@ def analyze_diff(
         "l1_spec": {
             "hit": l1_hit,
             "spec_files": spec_files_touched,
-            "declarations_added": decl_added,
-            "declarations_removed": decl_removed,
+            "declarations_added": net_decl_added,
+            "declarations_removed": net_decl_removed,
+            "declarations_moved_count": declarations_moved_count,
         },
         "l2_tcb": {
             "hit": l2_hit,
@@ -281,6 +314,10 @@ def render_markdown(report: dict[str, Any]) -> str:
     l2_status_zh = "命中（`impact:tcb`）" if l2["hit"] else "无变更"
     label_badges = ", ".join(f"`{lbl}`" for lbl in labels["all"])
 
+    moved_count = l1.get("declarations_moved_count", 0)
+    moved_zh = f"，迁移对消：{moved_count}" if moved_count else ""
+    moved_en = f", moved: {moved_count}" if moved_count else ""
+
     lines = [
         MARKER,
         "<details>",
@@ -294,7 +331,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         "| --- | --- | --- |",
         (
             f"| **L1** | 定理与规范表面 | {l1_status_zh} — "
-            f"规范文件：{len(l1['spec_files'])}，声明 +{len(l1['declarations_added'])} / -{len(l1['declarations_removed'])} |"
+            f"规范文件：{len(l1['spec_files'])}，声明 +{len(l1['declarations_added'])} / -{len(l1['declarations_removed'])}{moved_zh} |"
         ),
         (
             f"| **L2** | 内核与 TCB 边界 | {l2_status_zh} — "
@@ -319,7 +356,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         (
             f"| **L1** | Theorem & Spec Surface | {l1_status} — "
             f"spec files: {len(l1['spec_files'])}, "
-            f"decl +{len(l1['declarations_added'])} / -{len(l1['declarations_removed'])} |"
+            f"decl +{len(l1['declarations_added'])} / -{len(l1['declarations_removed'])}{moved_en} |"
         ),
         (
             f"| **L2** | Kernel & TCB Boundary | {l2_status} — "
