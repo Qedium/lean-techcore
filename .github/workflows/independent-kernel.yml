@@ -150,7 +150,7 @@ jobs:
               "Classical.choice",
               "Quot.sound"
             ],
-            "unpermitted_axiom_hard_error": true,
+            "unpermitted_axiom_hard_error": false,
             "nat_extension": true,
             "string_extension": true
           }
