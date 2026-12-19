@@ -18,6 +18,12 @@ project:
     lean: "v4.36.0"
   modules:
     - "TechCore/Analysis/Nonstandard.lean"
+    - "TechCore/Analysis/Nonstandard/Rationals.lean"
+    - "TechCore/Analysis/Nonstandard/Reals.lean"
+    - "TechCore/Analysis/Nonstandard/Ultrafilter.lean"
+    - "TechCore/Analysis/Nonstandard/Hyperreal.lean"
+    - "TechCore/Analysis/Nonstandard/Hypernat.lean"
+    - "TechCore/Analysis/Nonstandard/Calculus.lean"
     - "TechCore/Audit.lean"
     - "TechCore/SpecCheck.lean"
 
