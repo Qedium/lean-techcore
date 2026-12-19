@@ -10,7 +10,7 @@
 | --- | --- |
 | Lean 工具链 | `leanprover/lean4:v4.36.0` |
 | 外部依赖 | 无（仅依赖 Lean 4 内置 `Init`，零 Mathlib） |
-| 核心模块 | `TechCore/Analysis/Nonstandard.lean`、`TechCore/Audit.lean`、`TechCore/SpecCheck.lean` |
+| 核心模块 | `TechCore/Analysis/Nonstandard.lean`（重导出入口）、`TechCore/Analysis/Nonstandard/Rationals.lean`、`TechCore/Analysis/Nonstandard/Reals.lean`、`TechCore/Analysis/Nonstandard/Ultrafilter.lean`、`TechCore/Analysis/Nonstandard/Hyperreal.lean`、`TechCore/Analysis/Nonstandard/Hypernat.lean`、`TechCore/Analysis/Nonstandard/Calculus.lean`、`TechCore/Audit.lean`、`TechCore/SpecCheck.lean` |
 | 编译产物 `.olean` 体积 | 约 5.64 MiB（适配 `wasm32` 浏览器端） |
 | 公理审计（43 条核心定理） | 严格仅依赖 `[propext, Classical.choice, Quot.sound]`，零 `sorry`、零自定义 `axiom` |
 | 独立内核重放 | 通过 `lean4export` + Rust `nanoda` 校验（`.github/workflows/independent-kernel.yml`） |

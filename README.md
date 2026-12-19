@@ -10,7 +10,7 @@ A **zero-Mathlib, pure-`Init`, zero-custom-axiom** undergraduate mathematics & t
 | --- | --- |
 | Lean Toolchain | `leanprover/lean4:v4.36.0` |
 | External Dependencies | None (pure Lean 4 `Init` only, zero Mathlib) |
-| Core Modules | `TechCore/Analysis/Nonstandard.lean`, `TechCore/Audit.lean`, `TechCore/SpecCheck.lean` |
+| Core Modules | `TechCore/Analysis/Nonstandard.lean` (re-export barrel), `TechCore/Analysis/Nonstandard/Rationals.lean`, `TechCore/Analysis/Nonstandard/Reals.lean`, `TechCore/Analysis/Nonstandard/Ultrafilter.lean`, `TechCore/Analysis/Nonstandard/Hyperreal.lean`, `TechCore/Analysis/Nonstandard/Hypernat.lean`, `TechCore/Analysis/Nonstandard/Calculus.lean`, `TechCore/Audit.lean`, `TechCore/SpecCheck.lean` |
 | Compiled `.olean` Footprint | ~5.64 MiB (`wasm32`-friendly) |
 | Axiom Audit (43 Core Theorems) | Strictly `[propext, Classical.choice, Quot.sound]` — zero `sorry`, zero custom `axiom` |
 | Independent Kernel Replay | Verified via `lean4export` + Rust `nanoda` (`.github/workflows/independent-kernel.yml`) |
