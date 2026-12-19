@@ -16,6 +16,10 @@
     "LICENSE-MULAN",
     ".gitignore"
   ],
+  "always_full_paths": [
+    ".github/ci-routes.json",
+    ".github/workflows/**"
+  ],
   "fail_closed_paths": [
     ".github/ci-routes.json",
     ".github/workflows/**"
@@ -25,12 +29,22 @@
       "always": true,
       "tier": "root",
       "description": "Actions SHA pinning, SSOT verification, and Python unit tests",
+      "paths": [],
       "patterns": []
     },
     "lean_kernel": {
       "always": false,
       "tier": "root",
       "description": "Lean 4.36 build, SpecCheck signature locks, static scan, and axiom whitelist audit",
+      "paths": [
+        "TechCore/**",
+        "TechCore.lean",
+        "formalization.yaml",
+        "lakefile.toml",
+        "lake-manifest.json",
+        "lean-toolchain",
+        "scripts/verify_ssot.py"
+      ],
       "patterns": [
         "TechCore/**",
         "TechCore.lean",
@@ -39,6 +53,38 @@
         "lake-manifest.json",
         "lean-toolchain",
         "scripts/verify_ssot.py"
+      ]
+    },
+    "scripts": {
+      "always": false,
+      "tier": "leaf",
+      "description": "Non-kernel Python/Node utility scripts and unit tests (verify_ssot.py also matches lean_kernel root lane)",
+      "paths": [
+        "scripts/**"
+      ],
+      "patterns": [
+        "scripts/**"
+      ]
+    },
+    "docs": {
+      "always": false,
+      "tier": "leaf",
+      "description": "Documentation and repository metadata files",
+      "paths": [
+        "README.md",
+        "README.zh-CN.md",
+        "AGENTS.md",
+        "LICENSE",
+        "LICENSE-MULAN",
+        ".gitignore"
+      ],
+      "patterns": [
+        "README.md",
+        "README.zh-CN.md",
+        "AGENTS.md",
+        "LICENSE",
+        "LICENSE-MULAN",
+        ".gitignore"
       ]
     }
   }
