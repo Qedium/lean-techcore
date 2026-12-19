@@ -23,11 +23,13 @@
   "lanes": {
     "governance": {
       "always": true,
+      "tier": "root",
       "description": "Actions SHA pinning, SSOT verification, and Python unit tests",
       "patterns": []
     },
     "lean_kernel": {
       "always": false,
+      "tier": "root",
       "description": "Lean 4.36 build, SpecCheck signature locks, static scan, and axiom whitelist audit",
       "patterns": [
         "TechCore/**",
