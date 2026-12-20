@@ -2,6 +2,8 @@
 
 [简体中文](README.zh-CN.md) | English
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25445877.svg)](https://doi.org/10.5281/zenodo.25445877)
+
 A **zero-Mathlib, pure-`Init`, zero-custom-axiom** undergraduate mathematics & tactics foundation library for **Lean 4.36.0**, designed to be compact enough for **browser `wasm32`** runtimes while remaining 100% standard on desktop Lean.
 
 ## Highlights & Verified Metrics
