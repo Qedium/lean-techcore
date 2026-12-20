@@ -61,9 +61,8 @@ lake env lean TechCore/Audit.lean
 - Stage files explicitly by name (`git add <file> ...`); never use `git add -A`, `git add .`, or `git commit -a`.
 - Keep scratch files, logs, and temporary outputs in `/tmp`, never inside the repository.
 
-## 5. Doc Tavern v4（组织共用圆桌 + `lean-techcore` 专属小圆桌）
+## 5. Doc Tavern v5.0（组织通用内核 + Qedium 领域专家包 `D1`–`D6`）
 
-- **Org Control Plane (SSOT)**: This repository mounts the shared organization-level Doc Tavern v4 base at [Qedium/.github `governance/doc-tavern`](https://github.com/Qedium/.github/tree/main/governance/doc-tavern) and its plugin registry [`DOMAIN_PLUGINS.md`](https://github.com/Qedium/.github/blob/main/governance/doc-tavern/DOMAIN_PLUGINS.md). **Do not duplicate persona prompt files into `lean-techcore`.**
-- **`lean-techcore` Mini-Roundtable Domain Plugin**: Mounted on top of `00` Dispatch Router + `07` Fact-Checker:
-  - **Lean 4 Kernel Purity & Axiom Auditor**: Audits zero `sorry` / `admit` / `native_decide`, zero unapproved custom axioms (strictly `[propext, Classical.choice, Quot.sound]` via `TechCore/Audit.lean`, `TechCore/SpecCheck.lean`, and independent `nanoda` replay), strict alignment with `lean-toolchain` and `formalization.yaml`, and downstream `Qedium/lean-init-ide` consumer contracts (zero-Mathlib pure `Init` and compact `wasm32` `.olean` footprint).
+- **Org Control Plane (SSOT)**: This repository mounts the shared organization-level **Doc Tavern v5.0** pointer at [Qedium/.github/governance/doc-tavern/README.md](https://github.com/Qedium/.github/blob/main/governance/doc-tavern/README.md) (universal core `00`–`12`) and its domain expert pack [Qedium tavern-experts.md](https://github.com/Qedium/.github/blob/main/.github/tavern-experts.md) (`D1`–`D6`). **Do not duplicate persona prompt files into `lean-techcore`.**
+- **`lean-techcore` Relevant Domain Expert**: On top of `00` Dispatch Router + `07` Fact-Checker, activate **`D4` Lean 4 Pure-Kernel & Mathematical Statement Fidelity Auditor** (auditing zero `sorry` / `admit` / `native_decide`, zero unapproved custom axioms strictly within `[propext, Classical.choice, Quot.sound]`, `TechCore/Audit.lean`, `TechCore/SpecCheck.lean`, independent `nanoda` replay, `lean-toolchain` / `formalization.yaml` alignment, and zero-Mathlib pure `Init` compactness for `Qedium/lean-init-ide`).
 - **Public Read-Only Archive**: Completed roundtable transcripts and decision records are archived in [Doc Tavern（文档酒馆）Discussions](https://github.com/Qedium/lean-init-ide/discussions/categories/doc-tavern-文档酒馆).
