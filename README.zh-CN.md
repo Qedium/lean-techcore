@@ -2,6 +2,8 @@
 
 简体中文 | [English](README.md)
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25445877.svg)](https://doi.org/10.5281/zenodo.25445877)
+
 面向 **Lean 4.36.0** 的**零 Mathlib、纯 `Init`、零自定义公理**本科数学与战术基础库：体积精简到可直接打包进浏览器 **`wasm32`** 运行时，同时在桌面端 Lean 4 完全通用。
 
 ## 核心特性与实测指标
