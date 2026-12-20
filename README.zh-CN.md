@@ -37,7 +37,7 @@ lake env lean TechCore/SpecCheck.lean
 lake env lean TechCore/Audit.lean
 ```
 
-结构化元数据由 `formalization.yaml` 统一维护，并由 `.github/workflows/ci.yml` 与 `AGENTS.md` 强制执行。文档与治理的对抗式评审挂载组织共用的 [Qedium Doc Tavern v4](https://github.com/Qedium/.github/tree/main/governance/doc-tavern) 控制面（[`DOMAIN_PLUGINS.md`](https://github.com/Qedium/.github/blob/main/governance/doc-tavern/DOMAIN_PLUGINS.md)）及 `lean-techcore` 专属 **Lean 4 Kernel Purity & Axiom Auditor** 插件；公开评审纪要归档于 [Doc Tavern（文档酒馆）Discussions](https://github.com/Qedium/lean-init-ide/discussions/categories/doc-tavern-文档酒馆)。
+结构化元数据由 `formalization.yaml` 统一维护，并由 `.github/workflows/ci.yml` 与 `AGENTS.md` 强制执行。文档与治理的对抗式评审挂载组织共用的 [Qedium Doc Tavern v5.0](https://github.com/Qedium/.github/blob/main/governance/doc-tavern/README.md) 指针与领域专家包（[Qedium tavern-experts.md](https://github.com/Qedium/.github/blob/main/.github/tavern-experts.md)，`D1`–`D6`），其中 **`D4` Lean 4 纯内核与数学陈述保真度审计**覆盖 `lean-techcore`；公开评审纪要归档于 [Doc Tavern（文档酒馆）Discussions](https://github.com/Qedium/lean-init-ide/discussions/categories/doc-tavern-文档酒馆)。
 
 ## 路线图
 
