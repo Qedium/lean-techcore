@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import pr_diff_summary as pds  # noqa: E402
+import pr_diff_summary as pds
 
 
 class PrDiffSummaryTests(unittest.TestCase):
@@ -180,6 +180,69 @@ diff --git a/TechCore/Analysis/New.lean b/TechCore/Analysis/New.lean
         md = pds.render_markdown(report)
         self.assertIn(pds.MARKER, md)
         self.assertIn("`review:fast`", md)
+
+    def test_lexer_aware_comment_and_string_handling(self) -> None:
+        cases_triggering_sorry = [
+            '  def x := "a -- b" /- c -/ sorry',
+            '  def x := "foo\\\\" sorry',
+            "  def x := '\"' sorry",
+            '  def x := r#"--"# sorry',
+            "  /- /- nested -/ still comment -/ sorry",
+        ]
+        for line in cases_triggering_sorry:
+            diff = (
+                "diff --git a/TechCore/Analysis/Test.lean b/TechCore/Analysis/Test.lean\n"
+                "--- a/TechCore/Analysis/Test.lean\n"
+                "+++ b/TechCore/Analysis/Test.lean\n"
+                "@@ -1,0 +1,1 @@\n"
+                f"+{line}\n"
+            )
+            report = pds.analyze_diff(["TechCore/Analysis/Test.lean"], diff)
+            self.assertTrue(report["l2_tcb"]["hit"], f"expected TCB hit for: {line!r}")
+            tokens = [u["token"] for u in report["l2_tcb"]["unsafe_additions"]]
+            self.assertIn("sorry", tokens, f"expected 'sorry' for: {line!r}")
+
+        cases_clean = [
+            '  def msg := "sorry"',
+            '  def msg := r#"sorry"#',
+            "  -- sorry",
+            '  def s := "escaped \\" sorry"',
+        ]
+        for line in cases_clean:
+            diff = (
+                "diff --git a/TechCore/Analysis/Test.lean b/TechCore/Analysis/Test.lean\n"
+                "--- a/TechCore/Analysis/Test.lean\n"
+                "+++ b/TechCore/Analysis/Test.lean\n"
+                "@@ -1,0 +1,1 @@\n"
+                f"+{line}\n"
+            )
+            report = pds.analyze_diff(["TechCore/Analysis/Test.lean"], diff)
+            self.assertFalse(report["l2_tcb"]["hit"], f"unexpected TCB hit for: {line!r}")
+            self.assertEqual(report["l2_tcb"]["unsafe_additions"], [], f"for: {line!r}")
+
+    def test_hardened_tcb_tokens_and_attributed_axioms(self) -> None:
+        cases = [
+            ("@[implemented_by foo] def f : Nat := 0", ["implemented_by"]),
+            ('@[extern "c_fn"] def f : Nat := 0', ["extern"]),
+            ("unsafe def f : Nat := 0", ["unsafe"]),
+            ("@[simp] axiom bad : False", ["axiom"]),
+            ('@[extern "c_fn"] axiom bad : True', ["extern", "axiom"]),
+        ]
+        for line, expected_tokens in cases:
+            diff = (
+                "diff --git a/TechCore/Analysis/Test.lean b/TechCore/Analysis/Test.lean\n"
+                "--- a/TechCore/Analysis/Test.lean\n"
+                "+++ b/TechCore/Analysis/Test.lean\n"
+                "@@ -1,0 +1,1 @@\n"
+                f"+{line}\n"
+            )
+            report = pds.analyze_diff(["TechCore/Analysis/Test.lean"], diff)
+            self.assertTrue(report["l2_tcb"]["hit"], f"expected TCB hit for: {line!r}")
+            tokens = [u["token"] for u in report["l2_tcb"]["unsafe_additions"]]
+            for tok in expected_tokens:
+                self.assertIn(tok, tokens, f"expected {tok!r} in {tokens!r} for: {line!r}")
+            self.assertIn("impact:tcb", report["labels"]["impact"])
+            self.assertEqual(report["labels"]["review"], "review:deep")
 
 
 if __name__ == "__main__":

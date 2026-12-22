@@ -33,6 +33,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+import lean_lexer
+
 ROOT = Path(__file__).resolve().parent.parent
 MARKER = "<!-- qedium-pr-diff-summary -->"
 SCHEMA = "qedium-pr-diff-v1"
@@ -50,8 +52,13 @@ THEOREM_LEMMA_RE = re.compile(
     r"^\s*(?:(?:private|protected|noncomputable|scoped|local)\s+)*"
     r"(theorem|lemma)\s+([A-Za-z_][A-Za-z0-9_'.]*)"
 )
-UNSAFE_TERM_RE = re.compile(r"\b(sorry|admit|native_decide)\b")
-CUSTOM_AXIOM_RE = re.compile(r"^\s*(?:(?:private|protected)\s+)?axiom\b")
+UNSAFE_TERM_RE = re.compile(
+    r"\b(sorry|admit|native_decide|unsafe)\b"
+    r"|@\[[^\]]*\b(implemented_by|extern)\b"
+)
+CUSTOM_AXIOM_RE = re.compile(
+    r"^\s*(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|local|scoped|noncomputable|unsafe)\s+)*axiom\b"
+)
 PY_TEST_DEF_RE = re.compile(r"^\s*(?:async\s+)?def\s+(test_[A-Za-z0-9_]+)\s*\(")
 
 
@@ -66,7 +73,7 @@ def is_test_script(path: str) -> bool:
     norm = normalize_path(path)
     p = Path(norm)
     return p.suffix == ".py" and p.name.startswith("test_") and (
-        norm.startswith("scripts/") or norm.startswith("tests/")
+        norm.startswith(("scripts/", "tests/"))
     )
 
 
@@ -78,9 +85,7 @@ def is_tcb_file(path: str) -> bool:
         return True
     if norm == ".github/ci-routes.json":
         return True
-    if norm.startswith("scripts/") and not is_test_script(norm):
-        return True
-    return False
+    return norm.startswith("scripts/") and not is_test_script(norm)
 
 
 def is_docs_or_test_file(path: str) -> bool:
@@ -89,17 +94,12 @@ def is_docs_or_test_file(path: str) -> bool:
         return True
     if norm.endswith(".md"):
         return True
-    if is_test_script(norm):
-        return True
-    return False
+    return is_test_script(norm)
 
 
-def strip_lean_line_comment(line: str) -> str:
-    """Strip `-- ...` and single-line `/- ... -/` comments from a Lean line."""
-    without_block = re.sub(r"/-.*?-/", "", line)
-    if "--" in without_block:
-        without_block = without_block.split("--", 1)[0]
-    return without_block
+def strip_lean_line_comment(line: str, *, blank_strings: bool = True) -> str:
+    """Strip comments (and optionally blank string interiors) from a Lean line."""
+    return lean_lexer.strip_lean_line_comment(line, blank_strings=blank_strings)
 
 
 def normalize_decl_line(line: str) -> str:
@@ -121,12 +121,11 @@ def parse_unified_diff(diff_text: str) -> dict[str, dict[str, list[str]]]:
             if target == "/dev/null":
                 current_path = None
             else:
-                if target.startswith("b/"):
-                    target = target[2:]
+                target = target.removeprefix("b/")
                 current_path = normalize_path(target)
                 per_file.setdefault(current_path, {"added": [], "removed": []})
             continue
-        if raw_line.startswith("--- ") or raw_line.startswith("@@ "):
+        if raw_line.startswith(("--- ", "@@ ")):
             continue
         if current_path is None:
             continue
@@ -194,7 +193,7 @@ def analyze_diff(
                     theorems_added += 1
                 um = UNSAFE_TERM_RE.search(clean)
                 if um:
-                    unsafe_additions.append({"file": path, "token": um.group(1)})
+                    unsafe_additions.append({"file": path, "token": um.group(1) or um.group(2)})
                 if CUSTOM_AXIOM_RE.match(clean):
                     unsafe_additions.append({"file": path, "token": "axiom"})
 

@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import verify_pr_governance as gov  # noqa: E402
+import verify_pr_governance as gov
 
 VALID_PR_BODY = """## 简体中文
 
@@ -75,7 +75,10 @@ English first.
 
 - [x] `python3 scripts/verify_ssot.py`
 """
-        errors, _ = gov.check_pr_metadata(pr_body=bad)
+        errors, _ = gov.check_pr_metadata(
+            pr_title="chore(test): validate zh ordering",
+            pr_body=bad,
+        )
         self.assertTrue(any("before `## Summary`" in e for e in errors), errors)
 
     def test_empty_zh_or_en_prose_fails(self) -> None:
@@ -91,7 +94,10 @@ Non-empty English summary.
 
 - [x] checked
 """
-        errors_zh, _ = gov.check_pr_metadata(pr_body=no_zh)
+        errors_zh, _ = gov.check_pr_metadata(
+            pr_title="chore(test): validate zh prose",
+            pr_body=no_zh,
+        )
         self.assertTrue(any("non-empty Chinese prose" in e for e in errors_zh), errors_zh)
 
         no_en = """## 简体中文
@@ -106,7 +112,10 @@ Non-empty English summary.
 
 - [x] checked
 """
-        errors_en, _ = gov.check_pr_metadata(pr_body=no_en)
+        errors_en, _ = gov.check_pr_metadata(
+            pr_title="chore(test): validate en prose",
+            pr_body=no_en,
+        )
         self.assertTrue(any("non-empty English prose" in e for e in errors_en), errors_en)
 
     def test_unchecked_verification_fails(self) -> None:
@@ -122,7 +131,10 @@ English summary.
 
 - [ ] not yet run
 """
-        errors, _ = gov.check_pr_metadata(pr_body=unchecked)
+        errors, _ = gov.check_pr_metadata(
+            pr_title="chore(test): validate checklist",
+            pr_body=unchecked,
+        )
         self.assertTrue(any("- [x]" in e for e in errors), errors)
 
     def test_dependabot_and_fast_track_exemptions(self) -> None:
@@ -142,6 +154,17 @@ English summary.
         )
         self.assertEqual(errors_ft, [])
         self.assertIn("human:fast-track", note_ft or "")
+
+    def test_empty_or_whitespace_title_fails(self) -> None:
+        for bad_title in ("", "   \t\n  "):
+            errors, _ = gov.check_pr_metadata(
+                pr_title=bad_title,
+                pr_body=VALID_PR_BODY,
+            )
+            self.assertTrue(
+                any("PR title is empty" in e for e in errors),
+                f"expected empty-title error for {bad_title!r}, got {errors!r}",
+            )
 
     def test_non_conventional_title_fails(self) -> None:
         errors, _ = gov.check_pr_metadata(

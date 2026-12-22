@@ -26,6 +26,8 @@ import re
 import sys
 from pathlib import Path
 
+import lean_lexer
+
 ROOT = Path(__file__).resolve().parent.parent
 
 IMPORT_RE = re.compile(r"^\s*(?:public\s+)?import\s+([A-Za-z0-9_.]+)\s*$")
@@ -90,23 +92,7 @@ def normalise(text: str) -> str:
 
 def strip_lean_comments(text: str) -> str:
     """Drop `--` line comments and nested `/- ... -/` block comments."""
-    out: list[str] = []
-    i, n, depth = 0, len(text), 0
-    while i < n:
-        if depth == 0 and text[i : i + 2] == "--":
-            while i < n and text[i] != "\n":
-                i += 1
-        elif text[i : i + 2] == "/-":
-            depth += 1
-            i += 2
-        elif depth > 0 and text[i : i + 2] == "-/":
-            depth -= 1
-            i += 2
-        else:
-            if depth == 0:
-                out.append(text[i])
-            i += 1
-    return "".join(out)
+    return lean_lexer.strip_lean_comments(text)
 
 
 def spec_locks_declaration(spec_text: str, fq_name: str) -> bool:
@@ -246,6 +232,30 @@ def check_alignment_theorems() -> None:
             )
 
 
+def check_workflow_sha_pins(root: Path = ROOT) -> list[str]:
+    """Check all `.github/**/*.{yml,yaml}` files for 40-char SHA-1 or 64-char SHA-256 `uses:` pins."""
+    local_errors: list[str] = []
+    gh_dir = root / ".github"
+    if not gh_dir.is_dir():
+        return local_errors
+
+    workflow_files = sorted(
+        list(gh_dir.rglob("*.yml")) + list(gh_dir.rglob("*.yaml"))
+    )
+    for wf in workflow_files:
+        for lineno, line in enumerate(wf.read_text(encoding="utf-8").splitlines(), start=1):
+            m = USES_RE.match(line)
+            if m and not SHA_PIN_RE.match(m.group(1)):
+                msg = (
+                    f"{wf.relative_to(root).as_posix()}:{lineno}: unpinned GitHub Action `{m.group(1)}` "
+                    "(must pin 40-char SHA-1 or 64-char SHA-256 commit SHA)"
+                )
+                local_errors.append(msg)
+                if root == ROOT:
+                    fail(msg)
+    return local_errors
+
+
 def check_ci_artifacts() -> None:
     text = normalise(read_text(ROOT / "formalization.yaml"))
     for rel in CORE_CI_ARTIFACTS:
@@ -259,16 +269,7 @@ def check_ci_artifacts() -> None:
         if not (ROOT / rel).is_file():
             fail(f"formalization.yaml references missing workflow/script: {rel}")
 
-    wf_dir = ROOT / ".github" / "workflows"
-    if wf_dir.is_dir():
-        for wf in sorted(wf_dir.glob("*.yml")):
-            for lineno, line in enumerate(read_text(wf).splitlines(), start=1):
-                m = USES_RE.match(line)
-                if m and not SHA_PIN_RE.match(m.group(1)):
-                    fail(
-                        f"{wf.relative_to(ROOT)}:{lineno}: unpinned GitHub Action `{m.group(1)}` "
-                        "(must pin 40-char SHA-1 or 64-char SHA-256 commit SHA)"
-                    )
+    check_workflow_sha_pins(ROOT)
 
 
 STALE_SHA40_EN_RE = re.compile(r"40-char(?![^\n]*64-char)", re.IGNORECASE)

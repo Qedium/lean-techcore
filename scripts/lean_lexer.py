@@ -1,0 +1,177 @@
+"""Shared string-, raw-string-, and char-literal-aware Lean lexer helpers.
+
+Zero third-party dependencies. Tracks:
+- Single-line comments (`-- ...` to `\n`), preserving `\n`.
+- Nested block comments (`/- ... -/` with nesting depth), preserving `\n`.
+- Double-quoted string literals (`"..."`) with backslash escape pairing
+  (so `\\"` closes the string while `\"` does not).
+- Raw string literals (`r#"..."#`, `r##"..."##`, ...).
+- Character literals (`'"'`, `'\\''`, `'\\\\'`, `'a'`, etc.) so `'"'` does
+  not toggle string state.
+"""
+
+from __future__ import annotations
+
+
+def _is_ident_char(ch: str) -> bool:
+    return ch.isalnum() or ch in ("_", "'")
+
+
+def _match_raw_string_open(source: str, i: int) -> int:
+    """Return number of `#` delimiters if a Lean raw string starts at `i`, else 0."""
+    n = len(source)
+    if source[i] != "r":
+        return 0
+    if i > 0 and _is_ident_char(source[i - 1]):
+        return 0
+    j = i + 1
+    while j < n and source[j] == "#":
+        j += 1
+    hash_count = j - (i + 1)
+    if hash_count > 0 and j < n and source[j] == '"':
+        return hash_count
+    return 0
+
+
+def _match_char_literal(source: str, i: int) -> int:
+    """Return end index (exclusive) if a Lean char literal starts at `i`, else 0."""
+    n = len(source)
+    if source[i] != "'":
+        return 0
+    if i > 0 and _is_ident_char(source[i - 1]):
+        return 0
+    if i + 2 >= n:
+        return 0
+    if source[i + 1] == "\\":
+        j = i + 2
+        if j >= n:
+            return 0
+        ch = source[j]
+        if ch == "x":
+            if j + 3 < n and source[j + 3] == "'":
+                return j + 4
+        elif ch == "u":
+            if j + 1 < n and source[j + 1] == "{":
+                close = source.find("}", j + 2)
+                if close != -1 and close + 1 < n and source[close + 1] == "'":
+                    return close + 2
+            elif j + 5 < n and source[j + 5] == "'":
+                return j + 6
+        elif j + 1 < n and source[j + 1] == "'":
+            return j + 2
+        return 0
+    if source[i + 1] not in ("'", "\n") and source[i + 2] == "'":
+        return i + 3
+    return 0
+
+
+def strip_lean_comments(source: str, *, blank_strings: bool = False) -> str:
+    """Strip `--` line comments and nested `/- ... -/` block comments from Lean source.
+
+    When `blank_strings=True`, string and raw-string interiors are replaced with spaces
+    while preserving delimiters and newlines so token scanners do not false-positive on
+    string contents (e.g. `"sorry"`).
+    """
+    out: list[str] = []
+    i = 0
+    n = len(source)
+    depth = 0
+
+    while i < n:
+        if depth > 0:
+            if source[i : i + 2] == "/-":
+                depth += 1
+                i += 2
+            elif source[i : i + 2] == "-/":
+                depth -= 1
+                i += 2
+            elif source[i] == "\n":
+                out.append("\n")
+                i += 1
+            else:
+                i += 1
+            continue
+
+        # Not inside a block comment (depth == 0).
+        if source[i : i + 2] == "--":
+            i += 2
+            while i < n and source[i] != "\n":
+                i += 1
+            if i < n and source[i] == "\n":
+                out.append("\n")
+                i += 1
+            continue
+
+        if source[i : i + 2] == "/-":
+            depth = 1
+            i += 2
+            continue
+
+        # Raw string literal: r#"..."# / r##"..."##
+        hash_count = _match_raw_string_open(source, i)
+        if hash_count:
+            opener_end = i + 1 + hash_count + 1
+            out.append(source[i:opener_end])
+            i = opener_end
+            closer = '"' + ("#" * hash_count)
+            closer_len = len(closer)
+            while i < n:
+                if source[i : i + closer_len] == closer:
+                    out.append(closer)
+                    i += closer_len
+                    break
+                ch = source[i]
+                if blank_strings and ch != "\n":
+                    out.append(" ")
+                else:
+                    out.append(ch)
+                i += 1
+            continue
+
+        # Character literal: '"', '\'', '\\', 'a', etc.
+        char_end = _match_char_literal(source, i)
+        if char_end:
+            out.append(source[i:char_end])
+            i = char_end
+            continue
+
+        # Double-quoted string literal: "..."
+        if source[i] == '"':
+            out.append('"')
+            i += 1
+            while i < n:
+                ch = source[i]
+                if ch == "\\":
+                    if i + 1 < n:
+                        nxt = source[i + 1]
+                        if blank_strings:
+                            out.append(" ")
+                            out.append("\n" if nxt == "\n" else " ")
+                        else:
+                            out.append(ch)
+                            out.append(nxt)
+                        i += 2
+                    else:
+                        out.append(" " if blank_strings else ch)
+                        i += 1
+                    continue
+                if ch == '"':
+                    out.append('"')
+                    i += 1
+                    break
+                if blank_strings and ch != "\n":
+                    out.append(" ")
+                else:
+                    out.append(ch)
+                i += 1
+            continue
+
+        out.append(source[i])
+        i += 1
+
+    return "".join(out)
+
+
+def strip_lean_line_comment(line: str, *, blank_strings: bool = False) -> str:
+    """Strip comments from a single Lean line using the shared lexer state machine."""
+    return strip_lean_comments(line, blank_strings=blank_strings)
