@@ -1,4 +1,4 @@
-"""Shared string-, raw-string-, and char-literal-aware Lean lexer helpers.
+r"""Shared string-, raw-string-, and char-literal-aware Lean lexer helpers.
 
 Zero third-party dependencies. Tracks:
 - Single-line comments (`-- ...` to `\n`), preserving `\n`.
@@ -6,8 +6,11 @@ Zero third-party dependencies. Tracks:
 - Double-quoted string literals (`"..."`) with backslash escape pairing
   (so `\\"` closes the string while `\"` does not).
 - Raw string literals (`r#"..."#`, `r##"..."##`, ...).
+- Guillemet-quoted identifiers (`«...»`) so embedded `--`, `/-`, `"`, or `'`
+  cannot toggle comment or string state.
 - Character literals (`'"'`, `'\\''`, `'\\\\'`, `'a'`, etc.) so `'"'` does
-  not toggle string state.
+  not toggle string state, with hex and Unicode scalar validation for
+  `\xHH`, `\uHHHH`, and `\u{...}` escapes.
 """
 
 from __future__ import annotations
@@ -15,6 +18,14 @@ from __future__ import annotations
 
 def _is_ident_char(ch: str) -> bool:
     return ch.isalnum() or ch in ("_", "'")
+
+
+def _is_hex_digit(ch: str) -> bool:
+    return ch in "0123456789abcdefABCDEF"
+
+
+def _is_valid_unicode_scalar(code_point: int) -> bool:
+    return code_point <= 0x10FFFF and not (0xD800 <= code_point <= 0xDFFF)
 
 
 def _match_raw_string_open(source: str, i: int) -> int:
@@ -48,15 +59,31 @@ def _match_char_literal(source: str, i: int) -> int:
             return 0
         ch = source[j]
         if ch == "x":
-            if j + 3 < n and source[j + 3] == "'":
+            if (
+                j + 3 < n
+                and source[j + 3] == "'"
+                and all(_is_hex_digit(c) for c in source[j + 1 : j + 3])
+            ):
                 return j + 4
         elif ch == "u":
             if j + 1 < n and source[j + 1] == "{":
-                close = source.find("}", j + 2)
+                # Lean-style/braced Unicode escape: 1 to 6 hex digits, valid scalar value.
+                close = source.find("}", j + 2, j + 9)
                 if close != -1 and close + 1 < n and source[close + 1] == "'":
-                    return close + 2
+                    hex_digits = source[j + 2 : close]
+                    if (
+                        1 <= len(hex_digits) <= 6
+                        and all(_is_hex_digit(c) for c in hex_digits)
+                        and _is_valid_unicode_scalar(int(hex_digits, 16))
+                    ):
+                        return close + 2
             elif j + 5 < n and source[j + 5] == "'":
-                return j + 6
+                hex_digits = source[j + 1 : j + 5]
+                if (
+                    all(_is_hex_digit(c) for c in hex_digits)
+                    and _is_valid_unicode_scalar(int(hex_digits, 16))
+                ):
+                    return j + 6
         elif j + 1 < n and source[j + 1] == "'":
             return j + 2
         return 0
@@ -105,6 +132,16 @@ def strip_lean_comments(source: str, *, blank_strings: bool = False) -> str:
         if source[i : i + 2] == "/-":
             depth = 1
             i += 2
+            continue
+
+        # Guillemet-quoted identifier: «...» (do not enter comment or string modes)
+        if source[i] == "«":
+            end = source.find("»", i + 1)
+            if end == -1:
+                out.append(source[i:])
+                break
+            out.append(source[i : end + 1])
+            i = end + 1
             continue
 
         # Raw string literal: r#"..."# / r##"..."##

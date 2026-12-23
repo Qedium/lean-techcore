@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import lean_lexer
 import verify_ssot as ssot
 
 
@@ -55,11 +56,15 @@ class VerifySsotTests(unittest.TestCase):
 
     def test_spec_lock_matching_is_declaration_level_and_ignores_comments(self) -> None:
         spec = """
-        example (A : Nat → Prop) : U A ∨ U (fun n => ¬ A n) := U_ultra A
+        open PureNSA
         example (q : Q) : ∃ n : Nat, q < Q.ofNat n := Q.archimedean q
+        namespace UltrafilterCheck
+        open PureNSA.Ultrafilter
+        example (A : Nat → Prop) : U A ∨ U (fun n => ¬ A n) := U_ultra A
         example (k : Nat) : ¬ U (fun n => n = k) := U_not_singleton k
         -- example (k : Nat) : ¬ U (fun n => n = k) := U_cofinite
         /- example : True := U_isFilter -/
+        end UltrafilterCheck
         """
         self.assertTrue(ssot.spec_locks_declaration(spec, "PureNSA.Ultrafilter.U_ultra"))
         self.assertTrue(ssot.spec_locks_declaration(spec, "PureNSA.Q.archimedean"))
@@ -70,6 +75,211 @@ class VerifySsotTests(unittest.TestCase):
         self.assertFalse(ssot.spec_locks_declaration(spec, "PureNSA.Ultrafilter.U_ultra_extra"))
         self.assertFalse(ssot.spec_locks_declaration(spec, "PureNSA.R.archimedean"))
         self.assertFalse(ssot.spec_locks_declaration("example : True := trivial", "PureNSA.Ultrafilter.U_ultra"))
+
+    def test_spec_lock_ignores_string_and_raw_string_literals(self) -> None:
+        spec_str = 'def msg : String := ":= U_ultra A"\n'
+        spec_raw = 'def msg : String := r#":= PureNSA.Ultrafilter.U_ultra"#\n'
+        spec_fake_open = (
+            'def msg : String := "open PureNSA.Ultrafilter\\nexample := U_ultra A"\n'
+        )
+        self.assertFalse(ssot.spec_locks_declaration(spec_str, "PureNSA.Ultrafilter.U_ultra"))
+        self.assertFalse(ssot.spec_locks_declaration(spec_raw, "PureNSA.Ultrafilter.U_ultra"))
+        self.assertFalse(ssot.spec_locks_declaration(spec_fake_open, "PureNSA.Ultrafilter.U_ultra"))
+
+    def test_spec_lock_enforces_namespace_disambiguation(self) -> None:
+        unrelated_ns = """
+        namespace Foo
+        example (x : Nat) : True := archimedean x
+        example (x : Nat) : True := Foo.archimedean x
+        end Foo
+        """
+        self.assertFalse(ssot.spec_locks_declaration(unrelated_ns, "PureNSA.Q.archimedean"))
+        self.assertFalse(ssot.spec_locks_declaration(unrelated_ns, "PureNSA.R.archimedean"))
+
+        # Unopened short name at root must not satisfy either namespace.
+        bare_root = "example (x : Nat) : True := archimedean x\n"
+        self.assertFalse(ssot.spec_locks_declaration(bare_root, "PureNSA.Q.archimedean"))
+        self.assertFalse(ssot.spec_locks_declaration(bare_root, "PureNSA.R.archimedean"))
+
+        # Explicit full qualification works even inside an unrelated namespace.
+        explicit_fq = """
+        namespace Foo
+        example (q : Q) : True := PureNSA.Q.archimedean q
+        example (r : R) : True := _root_.PureNSA.R.archimedean r
+        end Foo
+        """
+        self.assertTrue(ssot.spec_locks_declaration(explicit_fq, "PureNSA.Q.archimedean"))
+        self.assertTrue(ssot.spec_locks_declaration(explicit_fq, "PureNSA.R.archimedean"))
+        self.assertFalse(
+            ssot.spec_locks_declaration(
+                "namespace PureNSA.Q\nexample : True := _root_.archimedean x\nend PureNSA.Q\n",
+                "PureNSA.Q.archimedean",
+            )
+        )
+        self.assertFalse(
+            ssot.spec_locks_declaration(
+                "example : True := PureNSA.Q.archimedean.mp x\n",
+                "PureNSA.Q.archimedean",
+            )
+        )
+
+        # `open ... in` applies only to the immediately following command.
+        open_in_spec = """
+        open PureNSA.Q in
+        example (q : Q) : True := archimedean q
+        example (r : R) : True := archimedean r
+        """
+        self.assertTrue(ssot.spec_locks_declaration(open_in_spec, "PureNSA.Q.archimedean"))
+        self.assertFalse(ssot.spec_locks_declaration(open_in_spec, "PureNSA.R.archimedean"))
+
+        # `open` inside a closed section does not leak outside.
+        scoped_spec = """
+        section
+        open PureNSA.Q
+        end
+        example (q : Q) : True := archimedean q
+        """
+        self.assertFalse(ssot.spec_locks_declaration(scoped_spec, "PureNSA.Q.archimedean"))
+
+        # Selective, hiding, renaming, and `open scoped` rules.
+        self.assertTrue(
+            ssot.spec_locks_declaration(
+                "open PureNSA.Q (archimedean)\nexample := archimedean q\n",
+                "PureNSA.Q.archimedean",
+            )
+        )
+        self.assertFalse(
+            ssot.spec_locks_declaration(
+                "open PureNSA.Q (half_add_half)\nexample := archimedean q\n",
+                "PureNSA.Q.archimedean",
+            )
+        )
+        self.assertFalse(
+            ssot.spec_locks_declaration(
+                "open PureNSA.Q hiding (archimedean)\nexample := archimedean q\n",
+                "PureNSA.Q.archimedean",
+            )
+        )
+        self.assertTrue(
+            ssot.spec_locks_declaration(
+                "open PureNSA.Q renaming archimedean → q_arch\nexample := q_arch q\n",
+                "PureNSA.Q.archimedean",
+            )
+        )
+        self.assertFalse(
+            ssot.spec_locks_declaration(
+                "open PureNSA.Q renaming archimedean → q_arch\nexample := archimedean q\n",
+                "PureNSA.Q.archimedean",
+            )
+        )
+        self.assertFalse(
+            ssot.spec_locks_declaration(
+                "open scoped PureNSA.Q\nexample := archimedean q\n",
+                "PureNSA.Q.archimedean",
+            )
+        )
+
+        # Direct `namespace PureNSA.Q` satisfies Q only, not R.
+        ns_q_spec = "namespace PureNSA.Q\nexample := archimedean q\nend PureNSA.Q\n"
+        self.assertTrue(ssot.spec_locks_declaration(ns_q_spec, "PureNSA.Q.archimedean"))
+        self.assertFalse(ssot.spec_locks_declaration(ns_q_spec, "PureNSA.R.archimedean"))
+
+        # Inline `open ... in example ...` on one line does not leak to the next line.
+        inline_open_in = (
+            "open PureNSA.Q in example := archimedean q\n"
+            "example := archimedean r\n"
+        )
+        self.assertTrue(ssot.spec_locks_declaration(inline_open_in, "PureNSA.Q.archimedean"))
+        self.assertFalse(ssot.spec_locks_declaration(inline_open_in, "PureNSA.R.archimedean"))
+        leaked_open_in = (
+            "open PureNSA.Q in example := trivial\n"
+            "example := archimedean q\n"
+        )
+        self.assertFalse(ssot.spec_locks_declaration(leaked_open_in, "PureNSA.Q.archimedean"))
+        chained_open_in = (
+            "open PureNSA.Q in open PureNSA.R in example := archimedean q\n"
+            "example := archimedean r\n"
+        )
+        self.assertTrue(ssot.spec_locks_declaration(chained_open_in, "PureNSA.Q.archimedean"))
+        self.assertTrue(ssot.spec_locks_declaration(chained_open_in, "PureNSA.R.archimedean"))
+        chained_open_in_leak = (
+            "open PureNSA.Q in open PureNSA.R in example := trivial\n"
+            "example := archimedean r\n"
+        )
+        self.assertFalse(ssot.spec_locks_declaration(chained_open_in_leak, "PureNSA.Q.archimedean"))
+        self.assertFalse(ssot.spec_locks_declaration(chained_open_in_leak, "PureNSA.R.archimedean"))
+
+    def test_lean_lexer_guillemet_identifier_does_not_start_comment_or_string(self) -> None:
+        src = (
+            "def «a /- b» : Nat := 1\n"
+            "theorem t : False := sorry\n"
+        )
+        cleaned = lean_lexer.strip_lean_comments(src)
+        self.assertIn("«a /- b»", cleaned)
+        self.assertIn("sorry", cleaned)
+
+        for snippet in (
+            'def «x -- y» : Nat := 1\nsorry\n',
+            'def «x " y» : Nat := 1\nsorry\n',
+            'def «x r#" y» : Nat := 1\nsorry\n',
+        ):
+            out = lean_lexer.strip_lean_comments(snippet, blank_strings=True)
+            self.assertIn("sorry", out, f"expected sorry visible for {snippet!r}, got {out!r}")
+
+        # Inside a block comment, `«` must not suppress closing `-/`.
+        self.assertEqual(lean_lexer.strip_lean_comments("/- « -/ sorry").strip(), "sorry")
+
+    def test_lean_lexer_validates_char_literal_hex_and_unicode_escapes(self) -> None:
+        valid_literals = (
+            r"'\x00'",
+            r"'\x41'",
+            r"'\xFF'",
+            r"'\xff'",
+            r"'\u0041'",
+            r"'\uD7FF'",
+            r"'\uE000'",
+            r"'\uffff'",
+            r"'\u{0}'",
+            r"'\u{41}'",
+            r"'\u{0041}'",
+            r"'\u{10FFFF}'",
+            r"'\u{10ffff}'",
+        )
+        for lit in valid_literals:
+            self.assertEqual(
+                lean_lexer._match_char_literal(lit, 0),
+                len(lit),
+                f"expected valid char literal {lit!r}",
+            )
+
+        invalid_literals = (
+            r"'\xZZ'",
+            r"'\x4G'",
+            r"'\x4'",
+            r"'\u123G'",
+            r"'\u123'",
+            r"'\uD800'",
+            r"'\uDFFF'",
+            r"'\u{}'",
+            r"'\u{12G}'",
+            r"'\u{ 41}'",
+            r"'\u{41 }'",
+            r"'\u{110000}'",
+            r"'\u{D800}'",
+            r"'\u{DFFF}'",
+            r"'\u{0000041}'",
+            r"'\u{41",
+        )
+        for lit in invalid_literals:
+            self.assertEqual(
+                lean_lexer._match_char_literal(lit, 0),
+                0,
+                f"expected rejection for invalid char literal {lit!r}",
+            )
+
+        # Invalid char literal must not swallow a following comment or quote state unexpectedly.
+        self.assertIn("sorry", lean_lexer.strip_lean_comments(r"def x := '\xZZ' -- c" + "\nsorry\n"))
+        self.assertNotIn("-- c", lean_lexer.strip_lean_comments(r"def x := '\xZZ' -- c" + "\nsorry\n"))
 
     def test_workflow_sha_pins_scans_yaml_recursively(self) -> None:
         with tempfile.TemporaryDirectory() as td:

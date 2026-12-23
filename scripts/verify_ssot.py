@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import re
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 import lean_lexer
@@ -90,31 +91,321 @@ def normalise(text: str) -> str:
     return re.sub(r"\s+", "", text)
 
 
-def strip_lean_comments(text: str) -> str:
-    """Drop `--` line comments and nested `/- ... -/` block comments."""
-    return lean_lexer.strip_lean_comments(text)
+_IDENT_PART = r"[A-Za-z_][A-Za-z0-9_']*"
+_DOTTED_IDENT = rf"{_IDENT_PART}(?:\.{_IDENT_PART})*"
+_SPEC_TOKEN_RE = re.compile(
+    rf"(?P<directive>^[ \t]*(?:namespace|section|end|open)\b[^\n]*)"
+    rf"|(?P<modifier>^[ \t]*(?:private|protected|noncomputable|partial|unsafe|@\[))"
+    rf"|(?P<cmd>^[ \t]*(?:example|theorem|lemma|def|abbrev|instance|structure|inductive|class|axiom|opaque|variable|universe|set_option|#[A-Za-z_]+)\b)"
+    rf"|(?P<assign>:=\s*(?:by\s+)?(?:exact\s+)?(?P<ref>{_DOTTED_IDENT})(?![A-Za-z0-9_'.]))",
+    re.MULTILINE,
+)
+_OPEN_TOKEN_RE = re.compile(rf"\(|\)|→|->|{_DOTTED_IDENT}")
+_CMD_START_RE = re.compile(
+    r"^[ \t]*(?:example|theorem|lemma|def|abbrev|instance|structure|inductive|class|axiom|opaque|variable|universe|set_option|#[A-Za-z_]+)\b"
+)
+_MODIFIER_START_RE = re.compile(
+    r"^[ \t]*(?:private|protected|noncomputable|partial|unsafe|@\[)"
+)
+_INLINE_OPEN_RE = re.compile(r"[ \t]*open\b[^\n]*")
+
+
+@dataclass(frozen=True)
+class _OpenRule:
+    namespace: str
+    included: frozenset[str] | None
+    excluded: frozenset[str]
+    renames: tuple[tuple[str, str], ...]
+
+    def rename_map(self) -> dict[str, str]:
+        return dict(self.renames)
+
+
+@dataclass(frozen=True)
+class _ScopeFrame:
+    kind: str  # "namespace" or "section"
+    parts: tuple[str, ...]
+    saved_open_count: int
+
+
+def _ns_prefixes(frames: list[_ScopeFrame]) -> list[str]:
+    segments: list[str] = []
+    for frame in frames:
+        if frame.kind == "namespace":
+            segments.extend(frame.parts)
+    return [".".join(segments[:k]) for k in range(len(segments), 0, -1)]
+
+
+def _expand_open_namespace(ns: str, ns_prefixes: list[str]) -> list[str]:
+    if ns.startswith("_root_."):
+        return [ns[len("_root_.") :]]
+    expanded = [ns]
+    for prefix in ns_prefixes:
+        qualified = f"{prefix}.{ns}"
+        if qualified not in expanded:
+            expanded.append(qualified)
+    return expanded
+
+
+def _parse_open_header(header_body: str, ns_prefixes: list[str]) -> tuple[list[_OpenRule], int | None]:
+    """Parse the body of an `open` directive (after the `open` keyword).
+
+    Returns `(rules, in_end_offset)` where `in_end_offset` is the offset immediately
+    after the `in` keyword inside `header_body`, or `None` if this is a persistent `open`.
+    """
+    tokens = list(_OPEN_TOKEN_RE.finditer(header_body))
+    if not tokens:
+        return ([], None)
+    idx = 0
+    if tokens[idx].group(0) == "scoped":
+        # `open scoped` enables notation/instances, not declaration names.
+        for tok in tokens[1:]:
+            if tok.group(0) == "in":
+                return ([], tok.end())
+        return ([], None)
+
+    rules: list[_OpenRule] = []
+    in_end_offset: int | None = None
+    while idx < len(tokens):
+        word = tokens[idx].group(0)
+        if word == "in":
+            in_end_offset = tokens[idx].end()
+            break
+        if word in ("(", ")", "→", "->"):
+            idx += 1
+            continue
+        ns = word
+        idx += 1
+        included: frozenset[str] | None = None
+        excluded: frozenset[str] = frozenset()
+        renames: list[tuple[str, str]] = []
+
+        if idx < len(tokens) and tokens[idx].group(0) == "(":
+            idx += 1
+            names: set[str] = set()
+            while idx < len(tokens) and tokens[idx].group(0) != ")":
+                item = tokens[idx].group(0)
+                if item not in ("(", "→", "->"):
+                    names.add(item)
+                idx += 1
+            if idx < len(tokens) and tokens[idx].group(0) == ")":
+                idx += 1
+            included = frozenset(names)
+        elif idx < len(tokens) and tokens[idx].group(0) == "hiding":
+            idx += 1
+            hidden: set[str] = set()
+            if idx < len(tokens) and tokens[idx].group(0) == "(":
+                idx += 1
+                while idx < len(tokens) and tokens[idx].group(0) != ")":
+                    item = tokens[idx].group(0)
+                    if item not in ("(", "→", "->"):
+                        hidden.add(item)
+                    idx += 1
+                if idx < len(tokens) and tokens[idx].group(0) == ")":
+                    idx += 1
+            else:
+                while idx < len(tokens):
+                    item = tokens[idx].group(0)
+                    if item in ("in", "hiding", "renaming", "(", ")", "→", "->"):
+                        break
+                    hidden.add(item)
+                    idx += 1
+            excluded = frozenset(hidden)
+        elif idx < len(tokens) and tokens[idx].group(0) == "renaming":
+            idx += 1
+            while idx + 2 < len(tokens):
+                src = tokens[idx].group(0)
+                if src == "in":
+                    break
+                if src == "(":
+                    idx += 1
+                    continue
+                if src == ")":
+                    idx += 1
+                    break
+                arrow = tokens[idx + 1].group(0)
+                dst = tokens[idx + 2].group(0)
+                if arrow not in ("→", "->"):
+                    break
+                renames.append((dst, src))
+                idx += 3
+            included = frozenset(dst for dst, _ in renames)
+
+        for expanded_ns in _expand_open_namespace(ns, ns_prefixes):
+            rules.append(
+                _OpenRule(
+                    namespace=expanded_ns,
+                    included=included,
+                    excluded=excluded,
+                    renames=tuple(renames),
+                )
+            )
+    return (rules, in_end_offset)
+
+
+def _reference_resolves_to(
+    ref: str,
+    fq_name: str,
+    ns_prefixes: list[str],
+    active_opens: list[_OpenRule],
+) -> bool:
+    if ref.startswith("_root_."):
+        return ref[len("_root_.") :] == fq_name
+    if ref == fq_name:
+        return True
+    for prefix in ns_prefixes:
+        if f"{prefix}.{ref}" == fq_name:
+            return True
+    head, dot, tail = ref.partition(".")
+    for rule in active_opens:
+        renames = rule.rename_map()
+        target_head = renames.get(head, head)
+        if rule.included is not None:
+            if ref not in rule.included and head not in rule.included and head not in renames:
+                continue
+        elif ref in rule.excluded or head in rule.excluded:
+            continue
+        if f"{rule.namespace}.{target_head}{dot}{tail}" == fq_name:
+            return True
+    return False
+
+
+def strip_lean_comments(text: str, *, blank_strings: bool = False) -> str:
+    """Drop `--` line comments and nested `/- ... -/` block comments.
+
+    When `blank_strings=True`, string and raw-string interiors are replaced with spaces
+    while preserving delimiters and newlines.
+    """
+    return lean_lexer.strip_lean_comments(text, blank_strings=blank_strings)
 
 
 def spec_locks_declaration(spec_text: str, fq_name: str) -> bool:
     """Return whether `SpecCheck.lean` locks `fq_name` as a proof term declaration.
 
-    Matches declaration-level references such as `:= U_ultra A` (short name),
-    `:= Q.archimedean q` (namespace-qualified), or the full `PureNSA.*` name
-    immediately after `:=` (optionally through `by exact`), while ignoring
-    comments and longer identifier prefixes/suffixes.
+    Matches declaration-level references immediately after `:=` (optionally through
+    `by exact`) that resolve to `fq_name` under Lean's enclosing `namespace` /
+    `section` / `end` / `open` (including `open ... in`, selective, `hiding`, and
+    `renaming`) scoping rules, while blanking string literals, stripping comments,
+    and rejecting longer identifier prefixes/suffixes or unrelated namespaces.
     """
-    clean = strip_lean_comments(spec_text)
-    short = fq_name.rsplit(".", 1)[-1]
-    namespace_tail = fq_name.split(".", 1)[1] if "." in fq_name else fq_name
-    alternatives = sorted(
-        {re.escape(fq_name), re.escape(namespace_tail), re.escape(short)},
-        key=len,
-        reverse=True,
-    )
-    pattern = re.compile(
-        rf":=\s*(?:by\s+)?(?:exact\s+)?(?:{'|'.join(alternatives)})(?![A-Za-z0-9_'])"
-    )
-    return bool(pattern.search(clean))
+    clean = strip_lean_comments(spec_text, blank_strings=True)
+    frames: list[_ScopeFrame] = []
+    opens: list[_OpenRule] = []
+    in_opens: list[_OpenRule] = []
+    in_opens_started_cmd = False
+
+    def clear_in_opens_if_finished() -> None:
+        nonlocal in_opens_started_cmd
+        if in_opens_started_cmd:
+            in_opens.clear()
+            in_opens_started_cmd = False
+
+    pos = 0
+    while (match := _SPEC_TOKEN_RE.search(clean, pos)) is not None:
+        directive = match.group("directive")
+        if directive is not None:
+            stripped = directive.strip()
+            parts = stripped.split(None, 1)
+            kw = parts[0]
+            rest = parts[1] if len(parts) > 1 else ""
+            if kw == "open":
+                clear_in_opens_if_finished()
+                rules, in_end = _parse_open_header(rest, _ns_prefixes(frames))
+                if in_end is None:
+                    next_in = re.match(r"\s+in\b", clean[match.end() :])
+                    if next_in is None:
+                        opens.extend(rules)
+                        pos = match.end()
+                        continue
+                    in_opens.extend(rules)
+                    pos = match.end() + next_in.end()
+                else:
+                    # `open ... in` on this line: advance to immediately after `in`.
+                    in_opens.extend(rules)
+                    rest_offset = directive.find("open") + len("open")
+                    ws_len = len(directive[rest_offset:]) - len(directive[rest_offset:].lstrip())
+                    pos = match.start() + rest_offset + ws_len + in_end
+
+                # Handle chained `open ... in open ... in` on the same line.
+                while (chained := _INLINE_OPEN_RE.match(clean, pos)) is not None:
+                    chained_text = chained.group(0)
+                    c_rest_off = chained_text.find("open") + len("open")
+                    c_rest = chained_text[c_rest_off:]
+                    c_rules, c_in_end = _parse_open_header(c_rest, _ns_prefixes(frames))
+                    if c_in_end is None:
+                        opens.extend(c_rules)
+                        pos = chained.end()
+                        break
+                    in_opens.extend(c_rules)
+                    pos = chained.start() + c_rest_off + c_in_end
+                line_end = clean.find("\n", pos)
+                tail_slice = clean[pos : line_end if line_end != -1 else len(clean)]
+                if _CMD_START_RE.match(tail_slice):
+                    in_opens_started_cmd = True
+                elif _MODIFIER_START_RE.match(tail_slice):
+                    in_opens_started_cmd = False
+                continue
+
+            clear_in_opens_if_finished()
+            if kw == "namespace":
+                name_match = re.match(rf"({_DOTTED_IDENT})\b", rest)
+                if name_match:
+                    frames.append(
+                        _ScopeFrame("namespace", tuple(name_match.group(1).split(".")), len(opens))
+                    )
+            elif kw == "section":
+                name_match = re.match(rf"({_IDENT_PART})\b", rest)
+                sec_parts = (name_match.group(1),) if name_match else ()
+                frames.append(_ScopeFrame("section", sec_parts, len(opens)))
+            elif kw == "end":
+                name_match = re.match(rf"({_DOTTED_IDENT})\b", rest)
+                if not name_match:
+                    if frames:
+                        frame = frames.pop()
+                        del opens[frame.saved_open_count :]
+                else:
+                    end_parts = tuple(name_match.group(1).split("."))
+                    if frames and frames[-1].parts == end_parts:
+                        frame = frames.pop()
+                        del opens[frame.saved_open_count :]
+                    elif (
+                        frames
+                        and frames[-1].kind == "namespace"
+                        and len(end_parts) < len(frames[-1].parts)
+                        and frames[-1].parts[-len(end_parts) :] == end_parts
+                    ):
+                        top = frames[-1]
+                        frames[-1] = _ScopeFrame(
+                            top.kind,
+                            top.parts[: -len(end_parts)],
+                            top.saved_open_count,
+                        )
+            pos = match.end()
+            continue
+
+        if match.group("modifier") is not None:
+            clear_in_opens_if_finished()
+            pos = match.end()
+            continue
+
+        if match.group("cmd") is not None:
+            if in_opens:
+                if in_opens_started_cmd:
+                    in_opens.clear()
+                    in_opens_started_cmd = False
+                else:
+                    in_opens_started_cmd = True
+            pos = match.end()
+            continue
+
+        ref = match.group("ref")
+        if ref is not None and _reference_resolves_to(
+            ref, fq_name, _ns_prefixes(frames), opens + in_opens
+        ):
+            return True
+        pos = match.end()
+
+    return False
 
 
 def check_required_files() -> None:
