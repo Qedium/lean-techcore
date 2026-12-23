@@ -30,6 +30,8 @@ jobs:
       base_branch: main
       ci_workflow: ci.yml
       control_plane_ref: 975d25ae1218ac52f21ce06b45053b6fd1a5398c
+    secrets:
+      ci_bot_token: ${{ secrets.CI_BOT_TOKEN }}
     permissions:
       contents: read
       pull-requests: write
