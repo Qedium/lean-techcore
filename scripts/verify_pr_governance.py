@@ -91,7 +91,12 @@ def check_pr_metadata(
 
     errors: list[str] = []
     title = pr_title.strip()
-    if title and not CONVENTIONAL_TITLE_RE.match(title):
+    if not title:
+        errors.append(
+            "PR title is empty; English Conventional Commits title is required "
+            "(e.g. `feat(ci): ...` or `docs: ...`)."
+        )
+    elif not CONVENTIONAL_TITLE_RE.match(title):
         errors.append(
             f"PR title `{title}` must follow English Conventional Commits "
             "(e.g. `feat(ci): ...` or `docs: ...`)."
@@ -167,7 +172,7 @@ def check_actions_pinning(root: Path = ROOT) -> list[str]:
                 continue
             target = m.group(1)
             comment = (m.group(2) or "").strip()
-            if target.startswith("./") or target.startswith("docker://"):
+            if target.startswith(("./", "docker://")):
                 continue
             if "@" not in target:
                 errors.append(f"{rel}:{lineno}: missing ref on `{target}`")

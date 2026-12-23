@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import verify_ssot as ssot  # noqa: E402
+import verify_ssot as ssot
 
 
 class VerifySsotTests(unittest.TestCase):
@@ -70,6 +70,44 @@ class VerifySsotTests(unittest.TestCase):
         self.assertFalse(ssot.spec_locks_declaration(spec, "PureNSA.Ultrafilter.U_ultra_extra"))
         self.assertFalse(ssot.spec_locks_declaration(spec, "PureNSA.R.archimedean"))
         self.assertFalse(ssot.spec_locks_declaration("example : True := trivial", "PureNSA.Ultrafilter.U_ultra"))
+
+    def test_workflow_sha_pins_scans_yaml_recursively(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            wf_dir = root / ".github" / "workflows"
+            wf_dir.mkdir(parents=True)
+            (wf_dir / "bad.yaml").write_text(
+                "jobs:\n"
+                "  j:\n"
+                "    steps:\n"
+                "      - uses: actions/checkout@v6\n",
+                encoding="utf-8",
+            )
+            action_dir = root / ".github" / "actions" / "helper"
+            action_dir.mkdir(parents=True)
+            (action_dir / "action.yaml").write_text(
+                "runs:\n"
+                "  steps:\n"
+                "    - uses: actions/setup-python@v6\n",
+                encoding="utf-8",
+            )
+            errors = ssot.check_workflow_sha_pins(root)
+            self.assertEqual(len(errors), 2, errors)
+            self.assertTrue(any(".github/workflows/bad.yaml:4:" in e for e in errors), errors)
+            self.assertTrue(any(".github/actions/helper/action.yaml:3:" in e for e in errors), errors)
+
+    def test_strip_lean_comments_uses_shared_lexer(self) -> None:
+        src = (
+            'def s1 := "a -- b" /- c -/ sorry\n'
+            'def s2 := "foo\\\\" sorry\n'
+            "def c1 := '\"' sorry\n"
+            'def r1 := r#"--"# sorry\n'
+            "/- /- nested -/ still comment -/ sorry\n"
+        )
+        cleaned = ssot.strip_lean_comments(src)
+        self.assertEqual(cleaned.count("sorry"), 5, cleaned)
+        self.assertNotIn("nested", cleaned)
+        self.assertIn("a -- b", cleaned)
 
     def test_verify_ssot_passes_on_workspace(self) -> None:
         ssot.failures.clear()
