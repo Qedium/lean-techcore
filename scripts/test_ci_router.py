@@ -121,5 +121,21 @@ class CiRouterTests(unittest.TestCase):
             self.assertIn("reason=", text)
 
 
+    def test_fail_closed_on_unmatched_known_top_level_path(self) -> None:
+        for path in (
+            ".github/dependabot.yml",
+            ".github/CODEOWNERS",
+            ".github/non-workflow.txt",
+        ):
+            decision = ci_router.route_changes(
+                self.manifest,
+                event_name="pull_request",
+                changed_files=[path],
+            )
+            self.assertTrue(decision["fail_closed"], f"expected fail_closed for {path}")
+            self.assertTrue(decision["lanes"]["governance"])
+            self.assertTrue(decision["lanes"]["lean_kernel"])
+            self.assertIn("unmatched file(s)", decision["reason"])
+
 if __name__ == "__main__":
     unittest.main()

@@ -176,6 +176,18 @@ def route_changes(
         decisions[lane_name] = bool(hits)
         matched_by_lane[lane_name] = hits
 
+    matched_non_always = {
+        path
+        for lane_name, hits in matched_by_lane.items()
+        if not lanes_cfg[lane_name].get("always", False)
+        for path in hits
+    }
+    unmatched = sorted(path for path in norm_files if path not in matched_non_always)
+    if unmatched:
+        return all_enabled(
+            f"unmatched file(s) under known top-level path(s): {', '.join(unmatched)}"
+        )
+
     active = [name for name, enabled in decisions.items() if enabled]
     reason = f"routed pull_request to lanes: {', '.join(active)}"
     return {
