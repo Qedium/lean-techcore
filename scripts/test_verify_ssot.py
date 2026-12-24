@@ -36,6 +36,38 @@ class VerifySsotTests(unittest.TestCase):
         ):
             self.assertIsNone(ssot.SHA_PIN_RE.match(bad), f"expected rejection for {bad}")
 
+    def test_workflow_sha_pins_handles_quotes_local_and_docker_and_rejects_mismatched_quotes(
+        self,
+    ) -> None:
+        sha1 = "a" * 40
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            wf_dir = root / ".github" / "workflows"
+            wf_dir.mkdir(parents=True)
+            (wf_dir / "ok.yml").write_text(
+                "jobs:\n"
+                "  j:\n"
+                "    steps:\n"
+                f"      - uses: 'actions/checkout@{sha1}' # v6\n"
+                f'      - uses: "actions/setup-python@{sha1}" # v6\n'
+                "      - uses: ./local/action\n"
+                "      - uses: './local/quoted-action'\n"
+                "      - uses: docker://alpine:3.20\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(ssot.check_workflow_sha_pins(root), [])
+
+            (wf_dir / "bad.yml").write_text(
+                "jobs:\n"
+                "  j:\n"
+                "    steps:\n"
+                "      - uses: 'actions/checkout@v4\"\n"
+                f"      - uses: 'actions/checkout@{sha1}\"\n",
+                encoding="utf-8",
+            )
+            errors = ssot.check_workflow_sha_pins(root)
+            self.assertEqual(len(errors), 2, errors)
+
     def test_doc_governance_invariants_rejects_stale_sha40_only(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)

@@ -533,6 +533,13 @@ def check_alignment_theorems() -> None:
             )
 
 
+def _unquote_matching(raw: str) -> str:
+    """Strip matching outer single or double quotes; keep mismatched quotes intact so pinning fails."""
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ("'", '"'):
+        return raw[1:-1]
+    return raw
+
+
 def check_workflow_sha_pins(root: Path = ROOT) -> list[str]:
     """Check all `.github/**/*.{yml,yaml}` files for 40-char SHA-1 or 64-char SHA-256 `uses:` pins."""
     local_errors: list[str] = []
@@ -546,9 +553,14 @@ def check_workflow_sha_pins(root: Path = ROOT) -> list[str]:
     for wf in workflow_files:
         for lineno, line in enumerate(wf.read_text(encoding="utf-8").splitlines(), start=1):
             m = USES_RE.match(line)
-            if m and not SHA_PIN_RE.match(m.group(1)):
+            if not m:
+                continue
+            target = _unquote_matching(m.group(1))
+            if target.startswith(("./", "docker://")):
+                continue
+            if not SHA_PIN_RE.match(target):
                 msg = (
-                    f"{wf.relative_to(root).as_posix()}:{lineno}: unpinned GitHub Action `{m.group(1)}` "
+                    f"{wf.relative_to(root).as_posix()}:{lineno}: unpinned GitHub Action `{target}` "
                     "(must pin 40-char SHA-1 or 64-char SHA-256 commit SHA)"
                 )
                 local_errors.append(msg)

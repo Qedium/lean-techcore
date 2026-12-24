@@ -38,7 +38,7 @@ HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 HTML_TAG_RE = re.compile(r"</?(?:details|summary)\b[^>]*>", re.IGNORECASE)
 
 USES_RE = re.compile(
-    r'^\s*(?:-\s*)?uses:\s*[\'"]?([^\s\'"#]+)[\'"]?(?:\s*#\s*(.*))?$'
+    r"^\s*(?:-\s*)?uses:\s*([^\s#]+)(?:\s*#\s*(.*)|\s*)$"
 )
 SHA_REF_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$", re.IGNORECASE)
 VERSION_COMMENT_RE = re.compile(r"\bv(\d+)(?:\.|\b)", re.IGNORECASE)
@@ -170,7 +170,14 @@ def check_actions_pinning(root: Path = ROOT) -> list[str]:
             m = USES_RE.match(raw)
             if not m:
                 continue
-            target = m.group(1)
+            raw_target = m.group(1)
+            target = (
+                raw_target[1:-1]
+                if len(raw_target) >= 2
+                and raw_target[0] == raw_target[-1]
+                and raw_target[0] in ("'", '"')
+                else raw_target
+            )
             comment = (m.group(2) or "").strip()
             if target.startswith(("./", "docker://")):
                 continue
@@ -183,7 +190,7 @@ def check_actions_pinning(root: Path = ROOT) -> list[str]:
                     f"{rel}:{lineno}: must pin full 40-char SHA-1 or 64-char SHA-256: `{target}`"
                 )
                 continue
-            repo_key = "/".join(action_path.split("/")[:2])
+            repo_key = "/".join(action_path.split("/")[:2]).lower()
             min_major = NODE24_MIN_MAJOR.get(repo_key)
             if min_major is not None:
                 cm = VERSION_COMMENT_RE.search(comment)
