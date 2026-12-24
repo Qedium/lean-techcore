@@ -107,25 +107,39 @@ def normalize_decl_line(line: str) -> str:
     return " ".join(line.split())
 
 
+def _extract_diff_header_path(raw: str, prefix: str) -> str | None:
+    """Extract a normalized path from a `--- ` or `+++ ` unified diff header."""
+    target = raw.split("\t", 1)[0].strip()
+    if target == "/dev/null":
+        return None
+    if len(target) >= 2 and target[0] == '"' and target[-1] == '"':
+        target = target[1:-1]
+    target = target.removeprefix(prefix)
+    norm = normalize_path(target)
+    return norm or None
+
+
 def parse_unified_diff(diff_text: str) -> dict[str, dict[str, list[str]]]:
     """Parse `git diff -U0` into `{path: {'added': [...], 'removed': [...]}}`."""
     per_file: dict[str, dict[str, list[str]]] = {}
     current_path: str | None = None
+    old_path: str | None = None
 
     for raw_line in diff_text.splitlines():
         if raw_line.startswith("diff --git "):
             current_path = None
+            old_path = None
+            continue
+        if raw_line.startswith("--- "):
+            old_path = _extract_diff_header_path(raw_line[4:], "a/")
             continue
         if raw_line.startswith("+++ "):
-            target = raw_line[4:].strip()
-            if target == "/dev/null":
-                current_path = None
-            else:
-                target = target.removeprefix("b/")
-                current_path = normalize_path(target)
+            new_path = _extract_diff_header_path(raw_line[4:], "b/")
+            current_path = old_path if new_path is None else new_path
+            if current_path is not None:
                 per_file.setdefault(current_path, {"added": [], "removed": []})
             continue
-        if raw_line.startswith(("--- ", "@@ ")):
+        if raw_line.startswith("@@ "):
             continue
         if current_path is None:
             continue

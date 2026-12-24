@@ -245,5 +245,56 @@ diff --git a/TechCore/Analysis/New.lean b/TechCore/Analysis/New.lean
             self.assertEqual(report["labels"]["review"], "review:deep")
 
 
+    def test_deleted_lean_file_triggers_impact_spec_and_deep(self) -> None:
+        diff = """diff --git a/TechCore/Analysis/Obsolete.lean b/TechCore/Analysis/Obsolete.lean
+deleted file mode 100644
+--- a/TechCore/Analysis/Obsolete.lean
++++ /dev/null
+@@ -1,2 +0,0 @@
+-theorem obsolete_bound (x : Nat) : x = x := by
+-  rfl
+"""
+        report = pds.analyze_diff(["TechCore/Analysis/Obsolete.lean"], diff)
+        self.assertTrue(report["l1_spec"]["hit"])
+        self.assertEqual(len(report["l1_spec"]["declarations_removed"]), 1)
+        self.assertEqual(report["l3_entropy"]["theorem_delta"], -1)
+        self.assertIn("impact:spec", report["labels"]["impact"])
+        self.assertEqual(report["labels"]["review"], "review:deep")
+
+    def test_deleted_python_test_file_triggers_test_drop_and_deep(self) -> None:
+        diff = """diff --git a/scripts/test_obsolete.py b/scripts/test_obsolete.py
+deleted file mode 100644
+--- a/scripts/test_obsolete.py
++++ /dev/null
+@@ -1,3 +0,0 @@
+-class ObsoleteTests:
+-    def test_deleted_guard(self) -> None:
+-        pass
+"""
+        report = pds.analyze_diff(["scripts/test_obsolete.py"], diff)
+        self.assertTrue(report["l3_entropy"]["test_drop"])
+        self.assertEqual(report["l3_entropy"]["python_test_delta"], -1)
+        self.assertEqual(report["labels"]["review"], "review:deep")
+
+    def test_diff_header_timestamp_suffix_and_old_path_isolation(self) -> None:
+        diff = (
+            "diff --git a/TechCore/Analysis/Deleted.lean b/TechCore/Analysis/Deleted.lean\n"
+            "--- a/TechCore/Analysis/Deleted.lean\t2026-12-24 00:00:00 +0000\n"
+            "+++ /dev/null\t2026-12-24 00:00:00 +0000\n"
+            "@@ -1,2 +0,0 @@\n"
+            "-theorem ts_deleted (x : Nat) : x = x := by\n"
+            "-  rfl\n"
+            "--- /dev/null\n"
+            "+++ /dev/null\n"
+            "@@ -1,1 +0,0 @@\n"
+            "-theorem orphan_should_not_leak (x : Nat) : x = x := rfl\n"
+        )
+        parsed = pds.parse_unified_diff(diff)
+        self.assertEqual(list(parsed.keys()), ["TechCore/Analysis/Deleted.lean"])
+        self.assertEqual(
+            parsed["TechCore/Analysis/Deleted.lean"]["removed"],
+            ["theorem ts_deleted (x : Nat) : x = x := by", "  rfl"],
+        )
+
 if __name__ == "__main__":
     unittest.main()
