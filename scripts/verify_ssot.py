@@ -496,6 +496,17 @@ def check_modules() -> None:
             fail(f"{rel} is not listed in formalization.yaml `modules:`")
 
 
+def _audit_pattern(fq_name: str) -> re.Pattern[str]:
+    return re.compile(
+        rf"(?<![A-Za-z0-9_'.])#print\s+axioms\s+{re.escape(fq_name)}(?![A-Za-z0-9_'.])"
+    )
+
+
+def audit_prints_axioms(audit: str, fq_name: str) -> bool:
+    clean_audit = strip_lean_comments(audit, blank_strings=True)
+    return _audit_pattern(fq_name).search(clean_audit) is not None
+
+
 def check_alignment_theorems() -> None:
     formalization = read_text(ROOT / "formalization.yaml")
     audit = read_text(ROOT / "TechCore" / "Audit.lean")
@@ -511,10 +522,9 @@ def check_alignment_theorems() -> None:
         fail("formalization.yaml must list alignment statements under `alignment.statements`")
         return
 
-    clean_audit = strip_lean_comments(audit)
+    clean_audit = strip_lean_comments(audit, blank_strings=True)
     for fq_name in statements:
-        audit_pattern = re.compile(rf"#print axioms {re.escape(fq_name)}(?![A-Za-z0-9_'])")
-        if not audit_pattern.search(clean_audit):
+        if not _audit_pattern(fq_name).search(clean_audit):
             fail(f"alignment theorem `{fq_name}` missing `#print axioms` in TechCore/Audit.lean")
         if not spec_locks_declaration(spec, fq_name):
             fail(

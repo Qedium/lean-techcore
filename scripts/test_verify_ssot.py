@@ -319,6 +319,28 @@ class VerifySsotTests(unittest.TestCase):
         self.assertNotIn("nested", cleaned)
         self.assertIn("a -- b", cleaned)
 
+    def test_audit_prints_axioms_rejects_strings_and_subnamespaces(self) -> None:
+        self.assertTrue(
+            ssot.audit_prints_axioms("#print axioms PureNSA.Foo\n", "PureNSA.Foo")
+        )
+        self.assertTrue(
+            ssot.audit_prints_axioms("#print\n  axioms\tPureNSA.Foo\n", "PureNSA.Foo")
+        )
+        for spoof in (
+            'def _ : String := "#print axioms PureNSA.Foo"\n',
+            'def _ : String := r#"#print axioms PureNSA.Foo"#\n',
+            "-- #print axioms PureNSA.Foo\n",
+            "/- #print axioms PureNSA.Foo -/\n",
+            "#print axioms PureNSA.Foo.bar\n",
+            "#print axioms PureNSA.Foo_extra\n",
+            "#print axioms PureNSA.Foo'\n",
+            "foo#print axioms PureNSA.Foo\n",
+        ):
+            self.assertFalse(
+                ssot.audit_prints_axioms(spoof, "PureNSA.Foo"),
+                f"expected rejection for {spoof!r}",
+            )
+
     def test_verify_ssot_passes_on_workspace(self) -> None:
         ssot.failures.clear()
         self.assertEqual(ssot.main(), 0)
