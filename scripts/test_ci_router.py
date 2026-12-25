@@ -137,5 +137,34 @@ class CiRouterTests(unittest.TestCase):
             self.assertTrue(decision["lanes"]["lean_kernel"])
             self.assertIn("unmatched file(s)", decision["reason"])
 
+    def test_fail_closed_on_path_traversal_segments(self) -> None:
+        for path in (
+            "../.github/workflows/ci.yml",
+            "TechCore/../.github/workflows/ci.yml",
+            "TechCore/a/../../.github/workflows/ci.yml",
+            r"scripts\..\.github\workflows\ci.yml",
+            "..",
+        ):
+            decision = ci_router.route_changes(
+                self.manifest,
+                event_name="pull_request",
+                changed_files=[path],
+            )
+            self.assertTrue(decision["fail_closed"], f"expected fail_closed for {path}")
+            self.assertTrue(decision["lanes"]["governance"])
+            self.assertTrue(decision["lanes"]["lean_kernel"])
+            self.assertIn("path traversal segment", decision["reason"])
+
+    def test_double_dot_inside_filename_is_not_treated_as_traversal(self) -> None:
+        decision = ci_router.route_changes(
+            self.manifest,
+            event_name="pull_request",
+            changed_files=["scripts/foo..bar.py"],
+        )
+        self.assertFalse(decision["fail_closed"])
+        self.assertTrue(decision["lanes"]["governance"])
+        self.assertFalse(decision["lanes"]["lean_kernel"])
+
+
 if __name__ == "__main__":
     unittest.main()

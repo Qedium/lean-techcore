@@ -147,6 +147,12 @@ def route_changes(
     if not norm_files:
         return all_enabled("empty changed-file list on pull_request (fail-closed)")
 
+    traversal_hits = [p for p in norm_files if ".." in p.split("/")]
+    if traversal_hits:
+        return all_enabled(
+            f"path traversal segment in changed path(s): {', '.join(sorted(traversal_hits))}"
+        )
+
     unknown_top: list[str] = []
     fail_closed_hits: list[str] = []
     for path in norm_files:
