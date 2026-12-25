@@ -39,7 +39,9 @@ REPO_DIRS = ("TechCore/", "scripts/", ".github/")
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 CODE_RE = re.compile(r"`([^`\n]+)`")
 MATH_CHARS = set("^+\\${}=* \t")
-USES_RE = re.compile(r"^\s*-?\s*uses:\s*([^\s#]+)")
+USES_RE = re.compile(r"""^\s*(?:-\s*)?(?:"uses"|'uses'|uses)\s*:\s*([^\s#,}]+)""")
+FLOW_STEP_RE = re.compile(r"^\s*(?:-\s*)?\{")
+FLOW_USES_RE = re.compile(r"""[\{,]\s*(?:"uses"|'uses'|uses)\s*:\s*([^\s#,}]+)""")
 SHA_PIN_RE = re.compile(r"^[^@]+@(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 FORMALIZATION_ARTIFACT_RE = re.compile(
     r"(?:\.github/workflows/[A-Za-z0-9_./-]+\.ya?ml"
@@ -553,20 +555,27 @@ def check_workflow_sha_pins(root: Path = ROOT) -> list[str]:
     )
     for wf in workflow_files:
         for lineno, line in enumerate(wf.read_text(encoding="utf-8").splitlines(), start=1):
+            if line.lstrip().startswith("#"):
+                continue
+            raw_targets: list[str] = []
             m = USES_RE.match(line)
-            if not m:
-                continue
-            target = _unquote_matching(m.group(1))
-            if target.startswith(("./", "docker://")):
-                continue
-            if not SHA_PIN_RE.match(target):
-                msg = (
-                    f"{wf.relative_to(root).as_posix()}:{lineno}: unpinned GitHub Action `{target}` "
-                    "(must pin 40-char SHA-1 or 64-char SHA-256 commit SHA)"
-                )
-                local_errors.append(msg)
-                if root == ROOT:
-                    fail(msg)
+            if m:
+                raw_targets.append(m.group(1))
+            elif FLOW_STEP_RE.match(line):
+                code_part = line.split("#", 1)[0]
+                raw_targets.extend(fm.group(1) for fm in FLOW_USES_RE.finditer(code_part))
+            for raw_target in raw_targets:
+                target = _unquote_matching(raw_target)
+                if target.startswith(("./", "docker://")):
+                    continue
+                if not SHA_PIN_RE.match(target):
+                    msg = (
+                        f"{wf.relative_to(root).as_posix()}:{lineno}: unpinned GitHub Action `{target}` "
+                        "(must pin 40-char SHA-1 or 64-char SHA-256 commit SHA)"
+                    )
+                    local_errors.append(msg)
+                    if root == ROOT:
+                        fail(msg)
     return local_errors
 
 
