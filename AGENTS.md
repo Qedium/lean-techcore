@@ -1,6 +1,6 @@
 # AGENTS.md — `Qedium/lean-techcore`
 
-This repository provides a **zero-Mathlib, pure-`Init`, zero-custom-axiom** undergraduate mathematics & tactics foundation library for **Lean 4.36.0**. All governance rules below are enforced mechanically by `scripts/verify_ssot.py`, `scripts/verify_pr_governance.py`, `scripts/ci_router.py`, `scripts/pr_diff_summary.py`, `TechCore/SpecCheck.lean`, `TechCore/Audit.lean`, and GitHub Actions CI.
+This repository provides a **zero-Mathlib, pure-`Init`, zero-custom-axiom** undergraduate mathematics & tactics foundation library for **Lean 4.36.0**. All governance rules below are enforced mechanically by `scripts/verify_ssot.py`, `scripts/verify_pr_governance.py`, `scripts/ci_router.py`, `TechCore/SpecCheck.lean`, `TechCore/Audit.lean`, and GitHub Actions CI.
 
 ## 1. Core Invariants
 
@@ -48,7 +48,7 @@ lake env lean TechCore/Audit.lean
    - Enforces English Conventional Commits PR titles, bilingual PR descriptions (`## 简体中文` or `<details><summary>简体中文</summary>` placed before `## Summary`, non-empty Chinese and English prose), and a `## Verification` checklist with at least one checked `- [x]` item.
    - **Exemptions**: `dependabot[bot]` PRs and maintainer-approved PRs labeled `human:fast-track` bypass the bilingual body & checklist gate (while Actions SHA pinning and CI checks still apply).
 3. **Zero-LLM L1/L2/L3 Lean PR Diff Bot (`.github/workflows/pr-diff-summary.yml` + `.github/workflows/pr-diff-comment.yml`)**:
-   - Zero-checkout pure-API control-plane architecture ([Qedium/.github](https://github.com/Qedium/.github) reusable workflow `_reusable-pr-comment.yml`): Stage 1 (`PR Diff Summary`, read-only `pull_request`) acts as a zero-checkout no-op trigger; Stage 2 (`PR Diff Commenter`, `workflow_run` with zero PR checkout) resolves the PR from `workflow_run.head_sha` via the GitHub API, validates the `<!-- qedium-pr-summary -->` marker, upserts the sticky PR comment, and syncs allowlisted labels (`scripts/pr_diff_summary.py` remains available for local CLI classification):
+   - Zero-checkout pure-API control-plane architecture ([Qedium/.github](https://github.com/Qedium/.github) reusable workflow `_reusable-pr-comment.yml`): Stage 1 (`PR Diff Summary`, read-only `pull_request`) acts as a zero-checkout no-op trigger; Stage 2 (`PR Diff Commenter`, `workflow_run` with zero PR checkout) resolves the PR from `workflow_run.head_sha` via the GitHub API, validates the `<!-- qedium-pr-summary -->` marker, upserts the sticky PR comment, and syncs allowlisted labels:
      - **Review tier**: `review:fast` (docs/tests only, zero spec/TCB hit, no test drop), `review:standard` (proof-body-only or internal edits), `review:deep` (any `impact:spec`, `impact:tcb`, or Python test count drop).
      - **Impact tags**: `impact:spec` (L1: `TechCore/SpecCheck.lean`, `formalization.yaml`, or `theorem`/`def`/`structure` declarations in `TechCore/**/*.lean`), `impact:tcb` (L2: `sorry`/`admit`/`native_decide`/`axiom` additions, or edits to `lean-toolchain`, `lakefile.toml`, `lake-manifest.json`, `.github/workflows/**`, `.github/ci-routes.json`, or non-test `scripts/**`).
 4. **Fail-Closed CI Manifest Router (`.github/ci-routes.json`, `scripts/ci_router.py`) & Merge Queue (`merge_group`)**:

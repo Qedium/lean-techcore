@@ -58,7 +58,7 @@ class CiRouterTests(unittest.TestCase):
         decision = ci_router.route_changes(
             self.manifest,
             event_name="pull_request",
-            changed_files=["scripts/pr_diff_summary.py", "scripts/test_pr_diff_summary.py"],
+            changed_files=["scripts/ci_router.py", "scripts/test_ci_router.py"],
         )
         self.assertFalse(decision["fail_closed"])
         self.assertTrue(decision["lanes"]["governance"])
