@@ -212,3 +212,67 @@ def strip_lean_comments(source: str, *, blank_strings: bool = False) -> str:
 def strip_lean_line_comment(line: str, *, blank_strings: bool = False) -> str:
     """Strip comments from a single Lean line using the shared lexer state machine."""
     return strip_lean_comments(line, blank_strings=blank_strings)
+
+
+FORBIDDEN_KEYWORD_RE = r"\b(sorry|admit|native_decide|unsafe|implemented_by|extern|partial|opaque)\b"
+CUSTOM_AXIOM_RE = r"(?m)^\s*(?:(?:@\[[^\]]*\]|(?:private|protected|noncomputable))\s*)*axiom\b"
+
+
+def scan_forbidden_lean_files(root: str | "pathlib.Path" = ".") -> list[str]:
+    """Scan all `*.lean` files under `root` (skipping `.lake`) for forbidden constructs.
+
+    Uses `strip_lean_comments(..., blank_strings=True)` so comments, string literals,
+    raw strings, char literals, and guillemet identifiers do not trigger false positives.
+    """
+    import pathlib
+    import re
+
+    keyword_re = re.compile(FORBIDDEN_KEYWORD_RE)
+    axiom_re = re.compile(CUSTOM_AXIOM_RE)
+    bad: list[str] = []
+    for p in sorted(pathlib.Path(root).rglob("*.lean")):
+        if ".lake" in p.parts:
+            continue
+        clean = strip_lean_comments(p.read_text(encoding="utf-8"), blank_strings=True)
+        banned = keyword_re.search(clean)
+        if banned:
+            bad.append(f"{p}: contains forbidden keyword {banned.group(1)}")
+        if axiom_re.search(clean):
+            bad.append(f"{p}: contains custom axiom")
+    return bad
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Shared Lean lexer helpers and static scanner.")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    scan_parser = subparsers.add_parser(
+        "scan-forbidden",
+        help="Scan Lean files for forbidden keywords and custom axioms.",
+    )
+    scan_parser.add_argument(
+        "root",
+        nargs="?",
+        default=".",
+        help="Root directory to scan (default: current directory).",
+    )
+
+    args = parser.parse_args(argv)
+    if args.command == "scan-forbidden":
+        bad = scan_forbidden_lean_files(args.root)
+        if bad:
+            print("\n".join(bad))
+            return 1
+        print(
+            "Static scan passed: 0 sorry/admit/native_decide/unsafe/implemented_by/"
+            "extern/partial/opaque, 0 custom axioms."
+        )
+        return 0
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
