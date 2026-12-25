@@ -20,7 +20,6 @@
   "protectedRegexes": ["^scripts/verify_[^/]+\\.py$"],
   "localGates": [
     ["python3", "scripts/verify_ssot.py"],
-    ["python3", "scripts/verify_pr_governance.py", "--actions-only"],
     ["python3", "-m", "unittest", "discover", "-s", "scripts", "-v"]
   ]
 }

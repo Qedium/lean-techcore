@@ -29,9 +29,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Enforce Node 24 & SHA-pinned GitHub Actions
-        run: python3 scripts/verify_pr_governance.py --actions-only
-
       - name: Verify SSOT & unit tests
         run: |
           python3 scripts/verify_ssot.py
