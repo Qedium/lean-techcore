@@ -373,6 +373,29 @@ class VerifySsotTests(unittest.TestCase):
                 f"expected rejection for {spoof!r}",
             )
 
+    def test_imports_of_strips_comments_and_strings(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            lean_file = Path(td) / "Sample.lean"
+            lean_file.write_text(
+                "import TechCore.Real -- trailing line comment\n"
+                "public import TechCore.PublicReal /- inline block comment -/\n"
+                "-- import TechCore.LineDead\n"
+                "/- import TechCore.Dead -/\n"
+                "/-\n"
+                "import TechCore.BlockDead\n"
+                "-/\n"
+                "/- outer /- inner -/ import TechCore.NestedDead -/\n"
+                "import TechCore.AfterNested\n"
+                'def msg : String := "\n'
+                "import TechCore.StringDead\n"
+                '"\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                ssot.imports_of(lean_file),
+                {"TechCore.Real", "TechCore.PublicReal", "TechCore.AfterNested"},
+            )
+
     def test_verify_ssot_passes_on_workspace(self) -> None:
         ssot.failures.clear()
         self.assertEqual(ssot.main(), 0)

@@ -210,6 +210,198 @@ English summary.
             errors = gov.check_actions_pinning(root)
             self.assertEqual(len(errors), 4, errors)
 
+    def test_commented_out_sections_do_not_bypass_gate(self) -> None:
+        commented_zh = """<!--
+## 简体中文
+-->
+
+这里有注释外的中文。
+
+## Summary
+
+English summary.
+
+## Verification
+
+- [x] `python3 scripts/verify_ssot.py`
+"""
+        errors_zh, _ = gov.check_pr_metadata(
+            pr_title="fix(scripts): reject commented zh heading",
+            pr_body=commented_zh,
+        )
+        self.assertTrue(any("must include a Chinese section" in e for e in errors_zh), errors_zh)
+
+        commented_details = """<!--
+<details>
+<summary>简体中文</summary>
+中文说明。
+</details>
+-->
+
+## Summary
+
+English summary.
+
+## Verification
+
+- [x] `python3 scripts/verify_ssot.py`
+"""
+        errors_details, _ = gov.check_pr_metadata(
+            pr_title="fix(scripts): reject commented details block",
+            pr_body=commented_details,
+        )
+        self.assertTrue(
+            any("must include a Chinese section" in e for e in errors_details),
+            errors_details,
+        )
+
+        commented_en = """## 简体中文
+
+中文说明。
+
+<!--
+## Summary
+
+English summary.
+-->
+
+## Verification
+
+- [x] `python3 scripts/verify_ssot.py`
+"""
+        errors_en, _ = gov.check_pr_metadata(
+            pr_title="fix(scripts): reject commented summary heading",
+            pr_body=commented_en,
+        )
+        self.assertTrue(any("`## Summary` section" in e for e in errors_en), errors_en)
+
+        commented_ver = """## 简体中文
+
+中文说明。
+
+## Summary
+
+English summary.
+
+<!--
+## Verification
+
+- [x] fake
+-->
+"""
+        errors_ver, _ = gov.check_pr_metadata(
+            pr_title="fix(scripts): reject commented verification heading",
+            pr_body=commented_ver,
+        )
+        self.assertTrue(
+            any("must include a `## Verification` section" in e for e in errors_ver),
+            errors_ver,
+        )
+
+        commented_checkbox = """## 简体中文
+
+中文说明。
+
+## Summary
+
+English summary.
+
+## Verification
+
+<!-- - [x] fake -->
+- [ ] still pending
+"""
+        errors_box, _ = gov.check_pr_metadata(
+            pr_title="fix(scripts): reject commented checkbox",
+            pr_body=commented_checkbox,
+        )
+        self.assertTrue(any("- [x]" in e for e in errors_box), errors_box)
+
+        errors_empty, _ = gov.check_pr_metadata(
+            pr_title="fix(scripts): reject comment-only body",
+            pr_body="<!-- template only -->",
+        )
+        self.assertTrue(any("PR body is empty" in e for e in errors_empty), errors_empty)
+
+    def test_earliest_zh_section_wins_over_secondary_zh_heading(self) -> None:
+        details_first = """<details open>
+<summary>简体中文</summary>
+
+顶部的中文摘要。
+
+</details>
+
+## Summary
+
+English summary.
+
+## 简体中文
+
+补充说明。
+
+## Verification
+
+- [x] `python3 scripts/verify_ssot.py`
+"""
+        errors_details, note_details = gov.check_pr_metadata(
+            pr_title="fix(scripts): prefer earliest zh section",
+            pr_body=details_first,
+        )
+        self.assertEqual(errors_details, [])
+        self.assertIsNone(note_details)
+
+        heading_first = """## 简体中文
+
+顶部的中文摘要。
+
+## Summary
+
+English summary.
+
+<details>
+<summary>简体中文</summary>
+
+补充说明。
+
+</details>
+
+## Verification
+
+- [x] `python3 scripts/verify_ssot.py`
+"""
+        errors_heading, note_heading = gov.check_pr_metadata(
+            pr_title="fix(scripts): prefer earliest zh heading",
+            pr_body=heading_first,
+        )
+        self.assertEqual(errors_heading, [])
+        self.assertIsNone(note_heading)
+
+        empty_details_first = """<details>
+<summary>简体中文</summary>
+<!-- empty -->
+</details>
+
+## Summary
+
+English summary.
+
+## 简体中文
+
+后面的中文说明。
+
+## Verification
+
+- [x] `python3 scripts/verify_ssot.py`
+"""
+        errors_empty, _ = gov.check_pr_metadata(
+            pr_title="fix(scripts): check earliest zh section content",
+            pr_body=empty_details_first,
+        )
+        self.assertTrue(
+            any("non-empty Chinese prose" in e for e in errors_empty),
+            errors_empty,
+        )
+
     def test_actions_pinning_passes_on_workspace(self) -> None:
         self.assertEqual(gov.check_actions_pinning(ROOT), [])
 
