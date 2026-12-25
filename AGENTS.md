@@ -1,6 +1,6 @@
 # AGENTS.md — `Qedium/lean-techcore`
 
-This repository provides a **zero-Mathlib, pure-`Init`, zero-custom-axiom** undergraduate mathematics & tactics foundation library for **Lean 4.36.0**. All governance rules below are enforced mechanically by `scripts/verify_ssot.py`, `scripts/verify_pr_governance.py`, `scripts/ci_router.py`, `TechCore/SpecCheck.lean`, `TechCore/Audit.lean`, and GitHub Actions CI.
+This repository provides a **zero-Mathlib, pure-`Init`, zero-custom-axiom** undergraduate mathematics & tactics foundation library for **Lean 4.36.0**. All governance rules below are enforced mechanically by `scripts/verify_ssot.py`, `.github/workflows/pr-governance.yml`, `scripts/ci_router.py`, `TechCore/SpecCheck.lean`, `TechCore/Audit.lean`, and GitHub Actions CI.
 
 ## 1. Core Invariants
 
@@ -22,7 +22,7 @@ This repository provides a **zero-Mathlib, pure-`Init`, zero-custom-axiom** unde
    - Core CI workflows & scripts ⇄ `formalization.yaml`
 6. **GitHub Actions Node 24 & SHA Pinning**:
    - GitHub Actions runners have deprecated Node.js 20.
-   - **Never** use Node 20 action versions (such as `actions/checkout@v4`). Always use Node 24-native actions pinned to full 40-char (SHA-1) or 64-char (SHA-256) commit SHAs (e.g. `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7`), enforced by `scripts/verify_pr_governance.py`.
+   - **Never** use Node 20 action versions (such as `actions/checkout@v4`). Always use Node 24-native actions pinned to full 40-char (SHA-1) or 64-char (SHA-256) commit SHAs (e.g. `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7`), enforced by `scripts/verify_ssot.py` and the org-level [Qedium/.github](https://github.com/Qedium/.github) `pr-governance` action (`.github/workflows/pr-governance.yml`).
 7. **Bilingual Documentation**:
    - Keep `README.md` and `README.zh-CN.md` 1:1 aligned.
 
@@ -32,7 +32,6 @@ Run all gates locally before opening or updating a PR:
 
 ```bash
 python3 scripts/verify_ssot.py
-python3 scripts/verify_pr_governance.py --actions-only
 python3 -m unittest discover -s scripts -v
 lake build
 lake env lean TechCore/SpecCheck.lean
@@ -44,7 +43,7 @@ lake env lean TechCore/Audit.lean
 1. **4-Lane Concurrent Agent Workflow (`lane:agent-1..4`)**:
    - Up to four concurrent agent workstreams may run in parallel on isolated branches/worktrees, tagged with `lane:agent-1`, `lane:agent-2`, `lane:agent-3`, or `lane:agent-4`.
    - Keep lane scopes disjoint (avoid concurrent edits to `TechCore/SpecCheck.lean`, `formalization.yaml`, or `.github/ci-routes.json` across active lanes) and rebase/sync cleanly before entering the Merge Queue.
-2. **PR Governance Gate (`.github/workflows/pr-governance.yml`, `scripts/verify_pr_governance.py`)**:
+2. **PR Governance Gate (`.github/workflows/pr-governance.yml` → `Qedium/.github/.github/actions/pr-governance`)**:
    - Enforces English Conventional Commits PR titles, bilingual PR descriptions (`## 简体中文` or `<details><summary>简体中文</summary>` placed before `## Summary`, non-empty Chinese and English prose), and a `## Verification` checklist with at least one checked `- [x]` item.
    - **Exemptions**: `dependabot[bot]` PRs and maintainer-approved PRs labeled `human:fast-track` bypass the bilingual body & checklist gate (while Actions SHA pinning and CI checks still apply).
 3. **Zero-LLM L1/L2/L3 Lean PR Diff Bot (`.github/workflows/pr-diff-summary.yml` + `.github/workflows/pr-diff-comment.yml`)**:
