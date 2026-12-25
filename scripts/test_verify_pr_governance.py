@@ -190,6 +190,26 @@ English summary.
             errors = gov.check_actions_pinning(root)
             self.assertEqual(len(errors), 3, errors)
 
+    def test_actions_pinning_rejects_mixed_case_node20_and_mismatched_quotes(self) -> None:
+        sha = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            wf_dir = root / ".github" / "workflows"
+            wf_dir.mkdir(parents=True)
+            (wf_dir / "cases.yml").write_text(
+                "jobs:\n"
+                "  j:\n"
+                "    steps:\n"
+                f"      - uses: Actions/Checkout@{sha} # v4\n"
+                f"      - uses: Actions/Cache/Restore@{sha} # v4\n"
+                f"      - uses: 'actions/checkout@{sha}' # v6\n"
+                f"      - uses: 'actions/checkout@{sha}\" # v6\n"
+                "      - uses: 'actions/checkout@v4\"\n",
+                encoding="utf-8",
+            )
+            errors = gov.check_actions_pinning(root)
+            self.assertEqual(len(errors), 4, errors)
+
     def test_actions_pinning_passes_on_workspace(self) -> None:
         self.assertEqual(gov.check_actions_pinning(ROOT), [])
 
