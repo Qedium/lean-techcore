@@ -447,7 +447,8 @@ def module_name_from_path(path: Path) -> str:
 
 def imports_of(path: Path) -> set[str]:
     found: set[str] = set()
-    for line in read_text(path).splitlines():
+    clean = strip_lean_comments(read_text(path), blank_strings=True)
+    for line in clean.splitlines():
         match = IMPORT_RE.match(line)
         if match:
             found.add(match.group(1))

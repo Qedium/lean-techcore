@@ -102,15 +102,19 @@ def check_pr_metadata(
             "(e.g. `feat(ci): ...` or `docs: ...`)."
         )
 
-    body = pr_body.strip()
-    if not body:
+    clean_body = HTML_COMMENT_RE.sub("", pr_body).strip()
+    if not clean_body:
         errors.append("PR body is empty; bilingual summary and verification checklist are required.")
         return errors, None
 
-    zh_heading = ZH_HEADING_RE.search(body)
-    zh_details = ZH_DETAILS_RE.search(body)
-    zh_match = zh_heading or zh_details
-    en_match = EN_SUMMARY_RE.search(body)
+    zh_heading = ZH_HEADING_RE.search(clean_body)
+    zh_details = ZH_DETAILS_RE.search(clean_body)
+    zh_match = min(
+        (m for m in (zh_heading, zh_details) if m is not None),
+        key=lambda m: m.start(),
+        default=None,
+    )
+    en_match = EN_SUMMARY_RE.search(clean_body)
 
     if zh_match is None:
         errors.append(
@@ -126,24 +130,24 @@ def check_pr_metadata(
                 "PR body must place the `简体中文` section before `## Summary`."
             )
         else:
-            zh_text = _strip_markup(body[zh_match.end() : en_match.start()])
+            zh_text = _strip_markup(clean_body[zh_match.end() : en_match.start()])
             if not zh_text or not CJK_RE.search(zh_text):
                 errors.append(
                     "PR body `简体中文` section must contain non-empty Chinese prose."
                 )
 
     if en_match is not None:
-        en_text = _extract_section_after(body, en_match.end())
+        en_text = _extract_section_after(clean_body, en_match.end())
         if not en_text or not LATIN_WORD_RE.search(en_text):
             errors.append(
                 "PR body `## Summary` section must contain non-empty English prose."
             )
 
-    ver_match = VERIFICATION_RE.search(body)
+    ver_match = VERIFICATION_RE.search(clean_body)
     if ver_match is None:
         errors.append("PR body must include a `## Verification` section with `- [x]` checkboxes.")
     else:
-        ver_text = _extract_section_after(body, ver_match.end())
+        ver_text = _extract_section_after(clean_body, ver_match.end())
         if not CHECKED_BOX_RE.search(ver_text):
             errors.append(
                 "PR body `## Verification` section must include at least one checked `- [x]` item."
