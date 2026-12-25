@@ -165,6 +165,21 @@ class CiRouterTests(unittest.TestCase):
         self.assertTrue(decision["lanes"]["governance"])
         self.assertFalse(decision["lanes"]["lean_kernel"])
 
+    def test_git_changed_files_rejects_unsafe_refs_and_uses_separator(self) -> None:
+        from unittest import mock
+
+        with mock.patch("scripts.ci_router.subprocess.run") as run_mock:
+            for bad in ("", "--output=evil", "a..b", "main ref", "bad\x00ref"):
+                self.assertIsNone(ci_router.git_changed_files(bad, "HEAD"))
+                self.assertIsNone(ci_router.git_changed_files("HEAD", bad))
+            run_mock.assert_not_called()
+
+        fake_proc = mock.Mock(returncode=0, stdout="scripts/ci_router.py\n")
+        with mock.patch("scripts.ci_router.subprocess.run", return_value=fake_proc) as run_mock:
+            files = ci_router.git_changed_files("abc1234", "def5678")
+            self.assertEqual(files, ["scripts/ci_router.py"])
+            cmd = run_mock.call_args[0][0]
+            self.assertEqual(cmd, ["git", "diff", "--name-only", "abc1234...def5678", "--"])
 
 if __name__ == "__main__":
     unittest.main()
