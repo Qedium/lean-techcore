@@ -402,5 +402,37 @@ class VerifySsotTests(unittest.TestCase):
         self.assertEqual(ssot.failures, [])
 
 
+    def test_workflow_sha_pins_checks_flow_mappings_and_quoted_keys(self) -> None:
+        sha40 = "a" * 40
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            wf = root / ".github" / "workflows" / "flow.yml"
+            wf.parent.mkdir(parents=True)
+            wf.write_text(
+                "\n".join(
+                    [
+                        f"- {{ uses: actions/checkout@{sha40}, with: {{ fetch-depth: 0 }} }}",
+                        f"- {{ name: step, 'uses': 'actions/setup-node@{sha40}' }}",
+                        f'- "uses": actions/cache@{sha40}',
+                        "# - { uses: actions/checkout@v4 }",
+                        '      run: echo "uses: actions/checkout@v4"',
+                        "- { uses: actions/checkout@v4 }",
+                        "- { name: second, uses: actions/setup-python@v5 }",
+                        '- "uses": actions/upload-artifact@v4',
+                        "- 'uses': actions/download-artifact@v4",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            errors = ssot.check_workflow_sha_pins(root)
+            self.assertEqual(len(errors), 4, f"Unexpected errors: {errors}")
+            joined = "\n".join(errors)
+            self.assertIn("actions/checkout@v4", joined)
+            self.assertIn("actions/setup-python@v5", joined)
+            self.assertIn("actions/upload-artifact@v4", joined)
+            self.assertIn("actions/download-artifact@v4", joined)
+
+
 if __name__ == "__main__":
     unittest.main()
