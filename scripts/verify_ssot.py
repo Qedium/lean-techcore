@@ -48,7 +48,8 @@ FORMALIZATION_ARTIFACT_RE = re.compile(
     r"|\.github/dependabot\.yml"
     r"|scripts/[A-Za-z0-9_.-]+\.(?:py|sh))"
 )
-ALIGNMENT_LEAN_RE = re.compile(r'^\s*lean:\s*"(PureNSA\.[^"]+)"\s*$')
+ALIGNMENT_LEAN_KEY_RE = re.compile(r"^\s*(?:-\s*)?lean:(.*)$")
+LEAN_DECL_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_']*(?:\.[A-Za-z_][A-Za-z0-9_']*)*$")
 
 REQUIRED_FILES = (
     "LICENSE",
@@ -510,16 +511,73 @@ def audit_prints_axioms(audit: str, fq_name: str) -> bool:
     return _audit_pattern(fq_name).search(clean_audit) is not None
 
 
+def _parse_alignment_lean_value(raw_value: str) -> str | None:
+    value = raw_value.strip()
+    if not value or value.startswith("#"):
+        return None
+    if value[0] in ("'", '"'):
+        quote = value[0]
+        end = value.find(quote, 1)
+        if end == -1:
+            return None
+        trailing = value[end + 1 :].strip()
+        if trailing and not trailing.startswith("#"):
+            return None
+        candidate = value[1:end].strip()
+    else:
+        candidate = re.split(r"\s+#", value, maxsplit=1)[0].strip()
+    if not candidate or not LEAN_DECL_NAME_RE.match(candidate):
+        return None
+    return candidate
+
+
+def extract_alignment_statements(formalization: str) -> tuple[list[str], list[str]]:
+    statements: list[str] = []
+    errors: list[str] = []
+    in_alignment = False
+    statements_indent: int | None = None
+
+    for lineno, line in enumerate(formalization.splitlines(), start=1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        if indent == 0:
+            in_alignment = bool(re.match(r"^alignment:\s*(?:#.*)?$", line))
+            statements_indent = None
+            continue
+        if not in_alignment:
+            continue
+        if statements_indent is None:
+            if re.match(r"^\s+statements:\s*(?:#.*)?$", line):
+                statements_indent = indent
+            continue
+        if indent <= statements_indent:
+            statements_indent = None
+            if re.match(r"^\s+statements:\s*(?:#.*)?$", line):
+                statements_indent = indent
+            continue
+        m = ALIGNMENT_LEAN_KEY_RE.match(line)
+        if m:
+            parsed = _parse_alignment_lean_value(m.group(1))
+            if parsed is None:
+                errors.append(
+                    f"formalization.yaml:{lineno} has empty or malformed `lean:` entry under `alignment.statements`"
+                )
+            else:
+                statements.append(parsed)
+
+    return statements, errors
+
+
 def check_alignment_theorems() -> None:
     formalization = read_text(ROOT / "formalization.yaml")
     audit = read_text(ROOT / "TechCore" / "Audit.lean")
     spec = read_text(ROOT / "TechCore" / "SpecCheck.lean")
 
-    statements: list[str] = []
-    for line in formalization.splitlines():
-        m = ALIGNMENT_LEAN_RE.match(line)
-        if m:
-            statements.append(m.group(1))
+    statements, parse_errors = extract_alignment_statements(formalization)
+    for err in parse_errors:
+        fail(err)
 
     if not statements:
         fail("formalization.yaml must list alignment statements under `alignment.statements`")
