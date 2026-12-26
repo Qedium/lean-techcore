@@ -2,9 +2,13 @@ r"""Shared string-, raw-string-, and char-literal-aware Lean lexer helpers.
 
 Zero third-party dependencies. Tracks:
 - Single-line comments (`-- ...` to `\n`), preserving `\n`.
-- Nested block comments (`/- ... -/` with nesting depth), preserving `\n`.
+- Nested block comments (`/- ... -/` with nesting depth), preserving `\n` and
+  separating adjacent tokens with a space so `by/-!-/native_decide` cannot glue.
 - Double-quoted string literals (`"..."`) with backslash escape pairing
   (so `\\"` closes the string while `\"` does not).
+- Interpolated string literals (`s!"..."`, `m!"..."`, `f!"..."`, `<ident>!"..."`)
+  with nested `{...}` expression mode-stack tracking so code inside `{...}` stays
+  visible to static scanners while literal segments are blanked.
 - Raw string literals (`r#"..."#`, `r##"..."##`, ...).
 - Guillemet-quoted identifiers (`«...»`) so embedded `--`, `/-`, `"`, or `'`
   cannot toggle comment or string state.
@@ -15,9 +19,19 @@ Zero third-party dependencies. Tracks:
 
 from __future__ import annotations
 
+import pathlib
+
 
 def _is_ident_char(ch: str) -> bool:
     return ch.isalnum() or ch in ("_", "'")
+
+
+def _is_interpolated_string_open(source: str, quote_idx: int) -> bool:
+    """Return True if `source[quote_idx] == '"'` opens a Lean interpolated string (`<ident>!"`)."""
+    if quote_idx < 2 or source[quote_idx - 1] != "!":
+        return False
+    prev = source[quote_idx - 2]
+    return _is_ident_char(prev) or prev == "»"
 
 
 def _is_hex_digit(ch: str) -> bool:
@@ -96,13 +110,16 @@ def strip_lean_comments(source: str, *, blank_strings: bool = False) -> str:
     """Strip `--` line comments and nested `/- ... -/` block comments from Lean source.
 
     When `blank_strings=True`, string and raw-string interiors are replaced with spaces
-    while preserving delimiters and newlines so token scanners do not false-positive on
-    string contents (e.g. `"sorry"`).
+    while preserving delimiters, newlines, and interpolated `{...}` expressions so token
+    scanners do not false-positive on string text (e.g. `"sorry"`) yet still inspect code
+    inside `s!"{...}"` / `m!"{...}"` / `f!"{...}"`.
     """
     out: list[str] = []
     i = 0
     n = len(source)
     depth = 0
+    in_interp_string = False
+    interp_brace_stack: list[int] = []
 
     while i < n:
         if depth > 0:
@@ -112,6 +129,8 @@ def strip_lean_comments(source: str, *, blank_strings: bool = False) -> str:
             elif source[i : i + 2] == "-/":
                 depth -= 1
                 i += 2
+                if depth == 0:
+                    out.append(" ")
             elif source[i] == "\n":
                 out.append("\n")
                 i += 1
@@ -119,7 +138,41 @@ def strip_lean_comments(source: str, *, blank_strings: bool = False) -> str:
                 i += 1
             continue
 
-        # Not inside a block comment (depth == 0).
+        if in_interp_string:
+            ch = source[i]
+            if ch == "\\":
+                if i + 1 < n:
+                    nxt = source[i + 1]
+                    if blank_strings:
+                        out.append(" ")
+                        out.append("\n" if nxt == "\n" else " ")
+                    else:
+                        out.append(ch)
+                        out.append(nxt)
+                    i += 2
+                else:
+                    out.append(" " if blank_strings else ch)
+                    i += 1
+                continue
+            if ch == '"':
+                out.append('"')
+                i += 1
+                in_interp_string = False
+                continue
+            if ch == "{":
+                out.append("{")
+                i += 1
+                interp_brace_stack.append(1)
+                in_interp_string = False
+                continue
+            if blank_strings and ch != "\n":
+                out.append(" ")
+            else:
+                out.append(ch)
+            i += 1
+            continue
+
+        # Not inside a block comment (depth == 0) or interpolated string literal segment.
         if source[i : i + 2] == "--":
             i += 2
             while i < n and source[i] != "\n":
@@ -172,8 +225,13 @@ def strip_lean_comments(source: str, *, blank_strings: bool = False) -> str:
             i = char_end
             continue
 
-        # Double-quoted string literal: "..."
+        # Double-quoted string literal ("...") or interpolated string (<ident>!"...")
         if source[i] == '"':
+            if _is_interpolated_string_open(source, i):
+                out.append('"')
+                i += 1
+                in_interp_string = True
+                continue
             out.append('"')
             i += 1
             while i < n:
@@ -203,6 +261,22 @@ def strip_lean_comments(source: str, *, blank_strings: bool = False) -> str:
                 i += 1
             continue
 
+        if interp_brace_stack:
+            ch = source[i]
+            if ch == "{":
+                interp_brace_stack[-1] += 1
+                out.append("{")
+                i += 1
+                continue
+            if ch == "}":
+                interp_brace_stack[-1] -= 1
+                out.append("}")
+                i += 1
+                if interp_brace_stack[-1] == 0:
+                    interp_brace_stack.pop()
+                    in_interp_string = True
+                continue
+
         out.append(source[i])
         i += 1
 
@@ -218,13 +292,12 @@ FORBIDDEN_KEYWORD_RE = r"\b(sorry|admit|native_decide|unsafe|implemented_by|exte
 CUSTOM_AXIOM_RE = r"(?m)^\s*(?:(?:@\[[^\]]*\]|(?:private|protected|noncomputable))\s*)*axiom\b"
 
 
-def scan_forbidden_lean_files(root: str | "pathlib.Path" = ".") -> list[str]:
+def scan_forbidden_lean_files(root: str | pathlib.Path = ".") -> list[str]:
     """Scan all `*.lean` files under `root` (skipping `.lake`) for forbidden constructs.
 
     Uses `strip_lean_comments(..., blank_strings=True)` so comments, string literals,
     raw strings, char literals, and guillemet identifiers do not trigger false positives.
     """
-    import pathlib
     import re
 
     keyword_re = re.compile(FORBIDDEN_KEYWORD_RE)
@@ -275,4 +348,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

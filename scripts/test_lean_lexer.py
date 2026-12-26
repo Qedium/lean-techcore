@@ -34,6 +34,8 @@ class LeanLexerCliTests(unittest.TestCase):
                         "/- nested /- axiom bad : Prop -/ sorry -/",
                         'def msg : String := "sorry unsafe axiom foo : Prop"',
                         'def raw : String := r#"opaque partial extern"#',
+                        'def interpLiteral : String := s!"sorry \\{native_decide}"',
+                        'def notInterp : String := if x != "sorry" then !"unsafe" else ""',
                     ]
                 )
                 + "\n",
@@ -56,6 +58,48 @@ class LeanLexerCliTests(unittest.TestCase):
             self.assertEqual(len(findings), 2)
             self.assertTrue(any("BadKw.lean" in f and "sorry" in f for f in findings))
             self.assertTrue(any("BadAx.lean" in f and "custom axiom" in f for f in findings))
+
+    def test_scan_forbidden_detects_interpolated_string_and_comment_glued_keywords(self) -> None:
+        cases = {
+            "InterpSimple.lean": 'def x : String := s!"{by native_decide}"\n',
+            "InterpMessage.lean": 'def x := m!"prefix {by sorry} suffix"\n',
+            "InterpEscapedBackslash.lean": 'def x := f!"\\\\{by admit}"\n',
+            "InterpNested.lean": 'def x := s!"outer {s!"inner {by sorry}"}"\n',
+            "InterpGuillemetPrefix.lean": 'def x := «myInterp»!"{by unsafe}"\n',
+            "InterpBracesAndDelims.lean": (
+                'def x := s!"{-- }\n'
+                "  let _ := '}'\n"
+                '  let _ := "}"\n'
+                "  let _ := «}»\n"
+                '  (fun _ => by { native_decide })}"\n'
+            ),
+            "BlockCommentGlued.lean": "theorem t : True := by/-!-/native_decide\n",
+            "InterpBlockCommentGlued.lean": 'def x := s!"{by/-!-/native_decide}"\n',
+        }
+        for filename, content in cases.items():
+            with self.subTest(case=filename), tempfile.TemporaryDirectory() as tmp:
+                (pathlib.Path(tmp) / filename).write_text(content, encoding="utf-8")
+                findings = lean_lexer.scan_forbidden_lean_files(tmp)
+                self.assertEqual(len(findings), 1, f"expected finding for {filename}")
+
+    def test_strip_lean_comments_preserves_interpolated_expressions_and_newlines(self) -> None:
+        src = 'def a := s!"text {-- }\n 1} tail \\{ignored}"\n'
+        stripped_code = lean_lexer.strip_lean_comments(src, blank_strings=False)
+        self.assertEqual(stripped_code.count("\n"), src.count("\n"))
+        self.assertNotIn("-- }", stripped_code)
+        self.assertIn(" 1}", stripped_code)
+        self.assertIn("text ", stripped_code)
+
+        blanked = lean_lexer.strip_lean_comments(src, blank_strings=True)
+        self.assertEqual(blanked.count("\n"), src.count("\n"))
+        self.assertNotIn("text", blanked)
+        self.assertNotIn("ignored", blanked)
+        self.assertIn(" 1}", blanked)
+
+        # Unterminated interpolated string or brace terminates cleanly without error.
+        for unterminated in ('def u1 := s!"unclosed', 'def u2 := s!"{by sorry'):
+            out = lean_lexer.strip_lean_comments(unterminated, blank_strings=True)
+            self.assertIsInstance(out, str)
 
 
 if __name__ == "__main__":
