@@ -6,10 +6,15 @@ name: CI Refresh Open PRs
 on:
   push:
     branches: [main]
+    paths:
+      - '.github/**'
+      - 'scripts/verify_ssot.py'
+      - 'scripts/ci_router.py'
+      - 'lean-toolchain'
+      - 'lakefile.toml'
+      - 'formalization.yaml'
   pull_request:
     types: [ready_for_review, unlabeled]
-  schedule:
-    - cron: '*/15 * * * *'
   workflow_dispatch:
 
 permissions:
