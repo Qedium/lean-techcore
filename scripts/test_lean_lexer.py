@@ -128,5 +128,21 @@ class LeanLexerCliTests(unittest.TestCase):
             self.assertIsInstance(out, str)
 
 
+    def test_scan_forbidden_detects_public_axiom_modifiers(self) -> None:
+        cases = {
+            "PublicAx.lean": "public axiom evil : False\n",
+            "PublicNoncompAx.lean": "public noncomputable axiom evil : False\n",
+            "AttrPublicAx.lean": "@[simp] public axiom evil : False\n",
+        }
+        for filename, content in cases.items():
+            with self.subTest(case=filename), tempfile.TemporaryDirectory() as tmp:
+                (pathlib.Path(tmp) / filename).write_text(content, encoding="utf-8")
+                findings = lean_lexer.scan_forbidden_lean_files(tmp)
+                self.assertTrue(
+                    any(filename in f and "custom axiom" in f for f in findings),
+                    msg=f"expected custom axiom finding for {filename}: {findings}",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -291,7 +291,7 @@ def strip_lean_line_comment(line: str, *, blank_strings: bool = False) -> str:
 FORBIDDEN_KEYWORD_RE = r"\b(sorry|admit|native_decide|unsafe|implemented_by|extern|partial|opaque)\b"
 CUSTOM_AXIOM_RE = (
     r"(?m)(?:^\s*|\bin\s+)"
-    r"(?:(?:@\[[^\]]*\]\s*|(?:private|protected|noncomputable|local|scoped|meta)\s+))*"
+    r"(?:(?:@\[[^\]]*\]\s*|(?:private|protected|public|noncomputable|local|scoped|meta)\s+))*"
     r"axiom\b"
 )
 
