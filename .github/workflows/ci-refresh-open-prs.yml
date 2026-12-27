@@ -10,8 +10,12 @@ on:
       - '.github/**'
       - 'scripts/verify_ssot.py'
       - 'scripts/ci_router.py'
+      - 'scripts/lean_lexer.py'
+      - 'TechCore/SpecCheck.lean'
+      - 'TechCore/Audit.lean'
       - 'lean-toolchain'
       - 'lakefile.toml'
+      - 'lake-manifest.json'
       - 'formalization.yaml'
   pull_request:
     types: [ready_for_review, unlabeled]
