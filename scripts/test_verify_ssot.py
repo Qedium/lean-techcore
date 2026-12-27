@@ -241,6 +241,65 @@ class VerifySsotTests(unittest.TestCase):
         self.assertFalse(ssot.spec_locks_declaration(chained_open_in_leak, "PureNSA.Q.archimedean"))
         self.assertFalse(ssot.spec_locks_declaration(chained_open_in_leak, "PureNSA.R.archimedean"))
 
+    def test_spec_lock_ignores_local_let_and_have_inside_tactic_body(self) -> None:
+        local_let = """
+        open PureNSA.Q
+        example : True := by
+          let x := archimedean
+          trivial
+        """
+        local_have = """
+        open PureNSA.Q
+        example : True := by
+          have h : Nat → Prop := archimedean
+          exact trivial
+        """
+        nested_have_by = """
+        open PureNSA.Q
+        example : True := by
+          have h := by
+            exact archimedean
+          exact trivial
+        """
+        local_let_term = """
+        open PureNSA.Q
+        example : True :=
+          let x := archimedean
+          trivial
+        """
+        local_paren_let = """
+        open PureNSA.Q
+        example : True := by
+          (let x := archimedean)
+          trivial
+        """
+        self.assertFalse(ssot.spec_locks_declaration(local_let, "PureNSA.Q.archimedean"))
+        self.assertFalse(ssot.spec_locks_declaration(local_have, "PureNSA.Q.archimedean"))
+        self.assertFalse(ssot.spec_locks_declaration(nested_have_by, "PureNSA.Q.archimedean"))
+        self.assertFalse(ssot.spec_locks_declaration(local_let_term, "PureNSA.Q.archimedean"))
+        self.assertFalse(ssot.spec_locks_declaration(local_paren_let, "PureNSA.Q.archimedean"))
+
+        # Top-level `:= by exact` and subsequent commands after a `:= by` block still lock.
+        top_by_exact = """
+        open PureNSA.Q
+        example (q : Q) : True := by exact archimedean q
+        """
+        next_cmd_after_local = """
+        open PureNSA.Q
+        example : True := by
+          let x := PureNSA.R.archimedean
+          trivial
+        example (q : Q) : True := archimedean q
+        """
+        default_param = """
+        open PureNSA.Q
+        def helper (n : Nat := 0) (q : Q) : True := archimedean q
+        """
+        self.assertTrue(ssot.spec_locks_declaration(top_by_exact, "PureNSA.Q.archimedean"))
+        self.assertFalse(ssot.spec_locks_declaration(next_cmd_after_local, "PureNSA.R.archimedean"))
+        self.assertTrue(ssot.spec_locks_declaration(next_cmd_after_local, "PureNSA.Q.archimedean"))
+        self.assertTrue(ssot.spec_locks_declaration(default_param, "PureNSA.Q.archimedean"))
+
     def test_lean_lexer_guillemet_identifier_does_not_start_comment_or_string(self) -> None:
         src = (
             "def «a /- b» : Nat := 1\n"
