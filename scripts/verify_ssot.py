@@ -100,9 +100,11 @@ _SPEC_TOKEN_RE = re.compile(
     rf"(?P<directive>^[ \t]*(?:namespace|section|end|open)\b[^\n]*)"
     rf"|(?P<modifier>^[ \t]*(?:private|protected|noncomputable|partial|unsafe|@\[))"
     rf"|(?P<cmd>^[ \t]*(?:example|theorem|lemma|def|abbrev|instance|structure|inductive|class|axiom|opaque|variable|universe|set_option|#[A-Za-z_]+)\b)"
-    rf"|(?P<assign>:=\s*(?:by\s+)?(?:exact\s+)?(?P<ref>{_DOTTED_IDENT})(?![A-Za-z0-9_'.]))",
+    rf"|(?P<assign>:=\s*(?:by\s+)?(?:exact\s+)?(?P<ref>{_DOTTED_IDENT})(?![A-Za-z0-9_'.]))"
+    rf"|(?P<assign_other>:=)",
     re.MULTILINE,
 )
+_LOCAL_BIND_RE = re.compile(r"\b(?:let|letI|have|haveI|suffices|obtain|replace|set)\b")
 _OPEN_TOKEN_RE = re.compile(rf"\(|\)|→|->|{_DOTTED_IDENT}")
 _CMD_START_RE = re.compile(
     r"^[ \t]*(?:example|theorem|lemma|def|abbrev|instance|structure|inductive|class|axiom|opaque|variable|universe|set_option|#[A-Za-z_]+)\b"
@@ -296,6 +298,7 @@ def spec_locks_declaration(spec_text: str, fq_name: str) -> bool:
     opens: list[_OpenRule] = []
     in_opens: list[_OpenRule] = []
     in_opens_started_cmd = False
+    saw_top_assign = False
 
     def clear_in_opens_if_finished() -> None:
         nonlocal in_opens_started_cmd
@@ -307,6 +310,7 @@ def spec_locks_declaration(spec_text: str, fq_name: str) -> bool:
     while (match := _SPEC_TOKEN_RE.search(clean, pos)) is not None:
         directive = match.group("directive")
         if directive is not None:
+            saw_top_assign = False
             stripped = directive.strip()
             parts = stripped.split(None, 1)
             kw = parts[0]
@@ -388,10 +392,12 @@ def spec_locks_declaration(spec_text: str, fq_name: str) -> bool:
 
         if match.group("modifier") is not None:
             clear_in_opens_if_finished()
+            saw_top_assign = False
             pos = match.end()
             continue
 
         if match.group("cmd") is not None:
+            saw_top_assign = False
             if in_opens:
                 if in_opens_started_cmd:
                     in_opens.clear()
@@ -401,6 +407,17 @@ def spec_locks_declaration(spec_text: str, fq_name: str) -> bool:
             pos = match.end()
             continue
 
+        if saw_top_assign:
+            pos = match.end()
+            continue
+
+        stmt_start = max(clean.rfind("\n", 0, match.start()), clean.rfind(";", 0, match.start())) + 1
+        stmt_prefix = clean[stmt_start : match.start()]
+        if _LOCAL_BIND_RE.search(stmt_prefix) or stmt_prefix.count("(") > stmt_prefix.count(")"):
+            pos = match.end()
+            continue
+
+        saw_top_assign = True
         ref = match.group("ref")
         if ref is not None and _reference_resolves_to(
             ref, fq_name, _ns_prefixes(frames), opens + in_opens
