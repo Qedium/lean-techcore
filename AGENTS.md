@@ -43,6 +43,7 @@ lake env lean TechCore/Audit.lean
 1. **4-Lane Concurrent Agent Workflow (`lane:agent-1..4`)**:
    - Up to four concurrent agent workstreams may run in parallel on isolated branches/worktrees, tagged with `lane:agent-1`, `lane:agent-2`, `lane:agent-3`, or `lane:agent-4`.
    - Keep lane scopes disjoint (avoid concurrent edits to `TechCore/SpecCheck.lean`, `formalization.yaml`, or `.github/ci-routes.json` across active lanes) and rebase/sync cleanly before entering the Merge Queue.
+   - **Trae Cloud Continuous Queue**: Before starting a Trae Cloud session, read [.github/TRAE-CLOUD-AGENT.md](.github/TRAE-CLOUD-AGENT.md) (defaults to GOV-01 §7 continuous multi-issue queue until drained, forbids root `TODO.md`, and relies on doc self-discipline + GitHub Actions CI since desktop-only IDE hooks do not execute in Trae Cloud).
 2. **PR Governance Gate (`.github/workflows/pr-governance.yml` → `Qedium/.github/.github/actions/pr-governance`)**:
    - Enforces English Conventional Commits PR titles, bilingual PR descriptions (`## 简体中文` or `<details><summary>简体中文</summary>` placed before `## Summary`, non-empty Chinese and English prose), and a `## Verification` checklist with at least one checked `- [x]` item.
    - **Exemptions**: `dependabot[bot]` PRs and maintainer-approved PRs labeled `human:fast-track` bypass the bilingual body & checklist gate (while Actions SHA pinning and CI checks still apply).
