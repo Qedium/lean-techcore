@@ -54,10 +54,36 @@ class LeanLexerCliTests(unittest.TestCase):
             lake_dir.mkdir()
             (lake_dir / "Ignored.lean").write_text("axiom ignored : False\n", encoding="utf-8")
 
+            (root / "InlineOpenAx.lean").write_text(
+                "open Nat in axiom evil1 : False\n", encoding="utf-8"
+            )
+            (root / "InlineOptAx.lean").write_text(
+                "set_option linter.unusedVariables false in axiom evil2 : False\n",
+                encoding="utf-8",
+            )
+            (root / "InlineVarAx.lean").write_text(
+                "variable (n : Nat) in private axiom evil3 : False\n", encoding="utf-8"
+            )
+            (root / "LocalAx.lean").write_text("local axiom evil4 : False\n", encoding="utf-8")
+            (root / "TightAttrAx.lean").write_text(
+                "@[simp]axiom evil5 : False\n", encoding="utf-8"
+            )
+
             findings = lean_lexer.scan_forbidden_lean_files(root)
-            self.assertEqual(len(findings), 2)
+            self.assertEqual(len(findings), 7)
             self.assertTrue(any("BadKw.lean" in f and "sorry" in f for f in findings))
-            self.assertTrue(any("BadAx.lean" in f and "custom axiom" in f for f in findings))
+            for fname in (
+                "BadAx.lean",
+                "InlineOpenAx.lean",
+                "InlineOptAx.lean",
+                "InlineVarAx.lean",
+                "LocalAx.lean",
+                "TightAttrAx.lean",
+            ):
+                self.assertTrue(
+                    any(fname in f and "custom axiom" in f for f in findings),
+                    msg=f"expected custom axiom finding for {fname}: {findings}",
+                )
 
     def test_scan_forbidden_detects_interpolated_string_and_comment_glued_keywords(self) -> None:
         cases = {
