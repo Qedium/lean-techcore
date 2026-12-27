@@ -396,6 +396,43 @@ class VerifySsotTests(unittest.TestCase):
                 {"TechCore.Real", "TechCore.PublicReal", "TechCore.AfterNested"},
             )
 
+    def test_extract_alignment_statements_scoped_and_fail_closed(self) -> None:
+        sample = (
+            "project:\n"
+            "  toolchain:\n"
+            '    lean: "v4.36.0"\n'
+            "other:\n"
+            "  statements:\n"
+            '    - lean: "Other.Ignored"\n'
+            "alignment:\n"
+            '  namespace: "PureNSA"\n'
+            "  statements:\n"
+            '    - source: "A"\n'
+            '      lean: "PureNSA.Q.archimedean"\n'
+            "    - source: 'B'\n"
+            "      lean: 'PureNSA.R.archimedean' # inline comment\n"
+            "    - lean: PureNSA.R.exists_lub # unquoted\n"
+            "  notes:\n"
+            '    lean: "NotInStatements"\n'
+        )
+        stmts, errors = ssot.extract_alignment_statements(sample)
+        self.assertEqual(errors, [])
+        self.assertEqual(
+            stmts,
+            ["PureNSA.Q.archimedean", "PureNSA.R.archimedean", "PureNSA.R.exists_lub"],
+        )
+
+        malformed = (
+            "alignment:\n"
+            "  statements:\n"
+            '    - lean: ""\n'
+            '    - lean: "PureNSA.Unterminated\n'
+            "    - lean: # comment only\n"
+        )
+        bad_stmts, bad_errors = ssot.extract_alignment_statements(malformed)
+        self.assertEqual(bad_stmts, [])
+        self.assertEqual(len(bad_errors), 3)
+
     def test_verify_ssot_passes_on_workspace(self) -> None:
         ssot.failures.clear()
         self.assertEqual(ssot.main(), 0)

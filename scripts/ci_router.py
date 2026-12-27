@@ -99,13 +99,19 @@ def load_manifest(manifest_path: Path = DEFAULT_MANIFEST) -> dict[str, Any]:
     return raw
 
 
+def _is_valid_git_ref(ref: str) -> bool:
+    if not ref or ref.startswith("-") or ".." in ref or "\x00" in ref:
+        return False
+    return not any(ch.isspace() for ch in ref)
+
+
 def git_changed_files(base_sha: str, head_sha: str, cwd: Path = ROOT) -> list[str] | None:
     """Return changed file paths between base_sha and head_sha, or None on error."""
-    if not base_sha or not head_sha:
+    if not _is_valid_git_ref(base_sha) or not _is_valid_git_ref(head_sha):
         return None
     for spec in (f"{base_sha}...{head_sha}", f"{base_sha}..{head_sha}"):
         proc = subprocess.run(
-            ["git", "diff", "--name-only", spec],
+            ["git", "diff", "--name-only", spec, "--"],
             cwd=str(cwd),
             capture_output=True,
             text=True,
