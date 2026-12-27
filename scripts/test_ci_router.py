@@ -19,7 +19,7 @@ class CiRouterTests(unittest.TestCase):
 
     def test_manifest_covers_all_repo_top_level_entries(self) -> None:
         known = set(self.manifest["known_top_level_paths"])
-        ignored = {".git", ".lake", ".trae", "__pycache__"}
+        ignored = {".git", ".lake", ".ruff_cache", ".trae", "__pycache__"}
         repo_entries = {p.name for p in ROOT.iterdir() if p.name not in ignored}
         missing = sorted(repo_entries - known)
         self.assertEqual(missing, [], f"Top-level entries missing from ci-routes.json: {missing}")
