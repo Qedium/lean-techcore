@@ -20,10 +20,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Ensure origin/main base ref exists
+        run: |
+          set -euo pipefail
+          git rev-parse --verify origin/main >/dev/null 2>&1 || git fetch --no-tags origin main:refs/remotes/origin/main
 
       - name: Run Qedium PR Governance Gate
         uses: Qedium/.github/.github/actions/pr-governance@03eb17d25149d96b712d111cb70920997dcc33e9
         with:
           check-pr-body: 'true'
           check-actions-runtime: 'true'
+          check-anti-tamper: 'true'
+          anti-tamper-base: ${{ github.event.pull_request.base.sha }}
+          anti-tamper-protected-paths: '.github/trae-hook-guard.json,scripts/verify_ssot.py,scripts/ci_router.py,formalization.yaml,lean-toolchain,lakefile.toml'
+          check-freshness: 'true'
+          freshness-base: 'origin/main'
+          freshness-head: ${{ github.event.pull_request.head.sha }}

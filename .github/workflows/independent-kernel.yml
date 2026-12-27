@@ -110,24 +110,46 @@ jobs:
             exit 1
           fi
 
+      - name: Cache lean4export binary (pinned rev + lean-toolchain)
+        id: lean4export-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/kernel-bins/lean4export
+          key: ${{ runner.os }}-lean4export-${{ env.LEAN4EXPORT_REV }}-${{ hashFiles('lean-toolchain') }}
+
       - name: Build lean4export
         run: |
           set -euo pipefail
-          git clone https://github.com/leanprover/lean4export.git "$RUNNER_TEMP/lean4export"
-          cd "$RUNNER_TEMP/lean4export"
-          git checkout "$LEAN4EXPORT_REV"
-          cp "$GITHUB_WORKSPACE/lean-toolchain" lean-toolchain
-          lake build
-          echo "LEAN4EXPORT_BIN=$RUNNER_TEMP/lean4export/.lake/build/bin/lean4export" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/kernel-bins"
+          if [ ! -x "$RUNNER_TEMP/kernel-bins/lean4export" ]; then
+            git clone https://github.com/leanprover/lean4export.git "$RUNNER_TEMP/lean4export"
+            cd "$RUNNER_TEMP/lean4export"
+            git checkout "$LEAN4EXPORT_REV"
+            cp "$GITHUB_WORKSPACE/lean-toolchain" lean-toolchain
+            lake build
+            cp .lake/build/bin/lean4export "$RUNNER_TEMP/kernel-bins/lean4export"
+          fi
+          echo "LEAN4EXPORT_BIN=$RUNNER_TEMP/kernel-bins/lean4export" >> "$GITHUB_ENV"
+
+      - name: Cache nanoda_bin binary (pinned rev)
+        id: nanoda-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/kernel-bins/nanoda_bin
+          key: ${{ runner.os }}-nanoda-${{ env.NANODA_REV }}
 
       - name: Build nanoda_lib
         run: |
           set -euo pipefail
-          git clone https://github.com/ammkrn/nanoda_lib.git "$RUNNER_TEMP/nanoda_lib"
-          cd "$RUNNER_TEMP/nanoda_lib"
-          git checkout "$NANODA_REV"
-          cargo build --release
-          echo "NANODA_BIN=$RUNNER_TEMP/nanoda_lib/target/release/nanoda_bin" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/kernel-bins"
+          if [ ! -x "$RUNNER_TEMP/kernel-bins/nanoda_bin" ]; then
+            git clone https://github.com/ammkrn/nanoda_lib.git "$RUNNER_TEMP/nanoda_lib"
+            cd "$RUNNER_TEMP/nanoda_lib"
+            git checkout "$NANODA_REV"
+            cargo build --release
+            cp target/release/nanoda_bin "$RUNNER_TEMP/kernel-bins/nanoda_bin"
+          fi
+          echo "NANODA_BIN=$RUNNER_TEMP/kernel-bins/nanoda_bin" >> "$GITHUB_ENV"
 
       - name: Export TechCore
         run: |
