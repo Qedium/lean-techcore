@@ -43,7 +43,8 @@
         "lakefile.toml",
         "lake-manifest.json",
         "lean-toolchain",
-        "scripts/verify_ssot.py"
+        "scripts/verify_ssot.py",
+        "scripts/lean_lexer.py"
       ],
       "patterns": [
         "TechCore/**",
@@ -52,13 +53,14 @@
         "lakefile.toml",
         "lake-manifest.json",
         "lean-toolchain",
-        "scripts/verify_ssot.py"
+        "scripts/verify_ssot.py",
+        "scripts/lean_lexer.py"
       ]
     },
     "scripts": {
       "always": false,
       "tier": "leaf",
-      "description": "Non-kernel Python/Node utility scripts and unit tests (verify_ssot.py also matches lean_kernel root lane)",
+      "description": "Non-kernel Python/Node utility scripts and unit tests (verify_ssot.py and lean_lexer.py also match lean_kernel root lane)",
       "paths": [
         "scripts/**"
       ],
