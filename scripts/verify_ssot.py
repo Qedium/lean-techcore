@@ -816,6 +816,75 @@ def check_links() -> None:
                 fail(f"broken path in {doc.relative_to(ROOT)}: `{token}`")
 
 
+LICENSE_KEY_RE = re.compile(r'^\s*license:\s*["\']?([^"\'#\n]+?)["\']?\s*(?:#.*)?$', re.MULTILINE)
+TACTIC_SYNTAX_RE = re.compile(r'\bsyntax\s+"([A-Za-z_][A-Za-z0-9_]*)"\s*:\s*tactic\b')
+
+
+def check_license_sync(root: Path = ROOT) -> list[str]:
+    """Ensure `formalization.yaml` SPDX license expression matches README.md and README.zh-CN.md."""
+    local_errors: list[str] = []
+    form_path = root / "formalization.yaml"
+    if not form_path.is_file():
+        return local_errors
+    match = LICENSE_KEY_RE.search(form_path.read_text(encoding="utf-8"))
+    if not match:
+        msg = "formalization.yaml is missing `license:`"
+        local_errors.append(msg)
+        if root == ROOT:
+            fail(msg)
+        return local_errors
+
+    lic_expr = match.group(1).strip()
+    opposite_expr: str | None = None
+    if " OR " in lic_expr:
+        opposite_expr = lic_expr.replace(" OR ", " AND ")
+    elif " AND " in lic_expr:
+        opposite_expr = lic_expr.replace(" AND ", " OR ")
+
+    for doc_name in ("README.md", "README.zh-CN.md"):
+        doc = root / doc_name
+        if not doc.is_file():
+            continue
+        text = doc.read_text(encoding="utf-8")
+        if lic_expr not in text:
+            msg = f"{doc_name} does not state license `{lic_expr}` (formalization.yaml SSOT)"
+            local_errors.append(msg)
+            if root == ROOT:
+                fail(msg)
+        if opposite_expr and opposite_expr in text:
+            msg = f"{doc_name} contains conflicting license `{opposite_expr}` (expected `{lic_expr}`)"
+            local_errors.append(msg)
+            if root == ROOT:
+                fail(msg)
+    return local_errors
+
+
+def check_tactics_sync(root: Path = ROOT) -> list[str]:
+    """Ensure every `syntax "<name>" : tactic` under TechCore/ appears in README*.md."""
+    local_errors: list[str] = []
+    techcore_dir = root / "TechCore"
+    if not techcore_dir.is_dir():
+        return local_errors
+    tactics: set[str] = set()
+    for lean_file in techcore_dir.rglob("*.lean"):
+        clean = strip_lean_comments(lean_file.read_text(encoding="utf-8"))
+        tactics.update(TACTIC_SYNTAX_RE.findall(clean))
+    if not tactics:
+        return local_errors
+    for doc_name in ("README.md", "README.zh-CN.md"):
+        doc = root / doc_name
+        if not doc.is_file():
+            continue
+        text = doc.read_text(encoding="utf-8")
+        for tac in sorted(tactics):
+            if not re.search(rf"(?<![A-Za-z0-9_]){re.escape(tac)}(?![A-Za-z0-9_])", text):
+                msg = f"{doc_name} is missing tactic `{tac}` declared in TechCore/"
+                local_errors.append(msg)
+                if root == ROOT:
+                    fail(msg)
+    return local_errors
+
+
 def main() -> int:
     check_required_files()
     version = toolchain_version()
@@ -825,6 +894,8 @@ def main() -> int:
     check_alignment_theorems()
     check_ci_artifacts()
     check_doc_governance_invariants()
+    check_license_sync(ROOT)
+    check_tactics_sync(ROOT)
     check_links()
 
     if failures:

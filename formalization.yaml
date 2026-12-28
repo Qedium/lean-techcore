@@ -11,7 +11,7 @@ project:
     non-principal ultrafilter U, hyperreal field *ℝ, infinitesimal ε, standard part map st,
     and undergraduate real & nonstandard calculus (sequence limits, IVT, EVT, differentiation,
     Fermat/Rolle/MVT, hyperfinite Riemann integration, uniform continuity, and FTC).
-  license: "Apache-2.0 AND MulanPSL-2.0"
+  license: "Apache-2.0 OR MulanPSL-2.0"
   # Single source of truth: `lean-toolchain`.  `scripts/verify_ssot.py` fails if
   # this differs from the pinned toolchain.
   toolchain:

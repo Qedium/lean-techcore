@@ -578,5 +578,48 @@ class VerifySsotTests(unittest.TestCase):
         self.assertTrue(ssot.spec_locks_declaration(spec, "TechCore.ScopedTarget"))
 
 
+    def test_check_license_sync_catches_and_or_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "formalization.yaml").write_text(
+                'project:\n  license: "Apache-2.0 OR MulanPSL-2.0"\n',
+                encoding="utf-8",
+            )
+            (root / "README.md").write_text(
+                "License: `(Apache-2.0 OR MulanPSL-2.0)`\n",
+                encoding="utf-8",
+            )
+            (root / "README.zh-CN.md").write_text(
+                "许可：`(Apache-2.0 OR MulanPSL-2.0)`\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(ssot.check_license_sync(root), [])
+
+            (root / "README.md").write_text(
+                "License: `(Apache-2.0 AND MulanPSL-2.0)`\n",
+                encoding="utf-8",
+            )
+            errors = ssot.check_license_sync(root)
+            self.assertEqual(len(errors), 2, errors)
+
+    def test_check_tactics_sync_requires_all_declared_tactics(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            tc = root / "TechCore"
+            tc.mkdir()
+            (tc / "Tacs.lean").write_text(
+                'syntax "alpha_tac" : tactic\n'
+                '-- syntax "commented_tac" : tactic\n'
+                'syntax "beta_tac" : tactic\n',
+                encoding="utf-8",
+            )
+            (root / "README.md").write_text("Tactics: `alpha_tac`, `beta_tac`.\n", encoding="utf-8")
+            (root / "README.zh-CN.md").write_text("战术：`alpha_tac`。\n", encoding="utf-8")
+            errors = ssot.check_tactics_sync(root)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("beta_tac", errors[0])
+            self.assertIn("README.zh-CN.md", errors[0])
+
+
 if __name__ == "__main__":
     unittest.main()
