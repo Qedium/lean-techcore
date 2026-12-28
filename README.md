@@ -72,4 +72,4 @@ lake env lean TechCore/Audit.lean
 
 Dual-licensed under [Apache-2.0](LICENSE) or [MulanPSL-2.0](LICENSE-MULAN) (`(Apache-2.0 OR MulanPSL-2.0)`).
 
-For the broader Qedium umbrella project archive record, see Zenodo DOI [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25445877.svg)](https://doi.org/10.5281/zenodo.25445877) (`10.5281/zenodo.25445877`).
+For the broader Qedium umbrella project archive record, see Zenodo DOI DOI: [10.5281/zenodo.25445877](https://doi.org/10.5281/zenodo.25445877) (`10.5281/zenodo.25445877`).
