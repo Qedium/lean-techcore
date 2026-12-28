@@ -72,4 +72,4 @@ lake env lean TechCore/Audit.lean
 
 采用 [Apache-2.0](LICENSE) 或 [MulanPSL-2.0](LICENSE-MULAN) 双许可证（`(Apache-2.0 OR MulanPSL-2.0)`）。
 
-Qedium 伞型项目归档记录见 Zenodo DOI DOI: [10.5281/zenodo.25445877](https://doi.org/10.5281/zenodo.25445877)（`10.5281/zenodo.25445877`）。
+Qedium 伞型项目归档记录见 Zenodo DOI [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25445877-blue)](https://doi.org/10.5281/zenodo.25445877)（`10.5281/zenodo.25445877`）。
