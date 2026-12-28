@@ -181,5 +181,17 @@ class CiRouterTests(unittest.TestCase):
             cmd = run_mock.call_args[0][0]
             self.assertEqual(cmd, ["git", "diff", "--name-only", "abc1234...def5678", "--"])
 
+    def test_lean_lexer_triggers_lean_kernel_lane(self) -> None:
+        decision = ci_router.route_changes(
+            self.manifest,
+            event_name="pull_request",
+            changed_files=["scripts/lean_lexer.py"],
+        )
+        self.assertFalse(decision["fail_closed"])
+        self.assertTrue(decision["lanes"]["governance"])
+        self.assertTrue(decision["lanes"]["lean_kernel"])
+        self.assertTrue(decision["lanes"]["scripts"])
+
+
 if __name__ == "__main__":
     unittest.main()
