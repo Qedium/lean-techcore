@@ -39,9 +39,14 @@ REPO_DIRS = ("TechCore/", "scripts/", ".github/")
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 CODE_RE = re.compile(r"`([^`\n]+)`")
 MATH_CHARS = set("^+\\${}=* \t")
-USES_RE = re.compile(r"""^\s*(?:-\s*)?(?:"uses"|'uses'|uses)\s*:\s*([^\s#,}]+)""")
-FLOW_STEP_RE = re.compile(r"^\s*(?:-\s*)?\{")
-FLOW_USES_RE = re.compile(r"""[\{,]\s*(?:"uses"|'uses'|uses)\s*:\s*([^\s#,}]+)""")
+_YAML_SCALAR_VAL = r"""(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#,}\]]+)"""
+USES_RE = re.compile(rf"""^\s*(?:-\s*)?(?:"uses"|'uses'|uses)\s*:\s*({_YAML_SCALAR_VAL})""")
+FLOW_STEP_RE = re.compile(
+    r"""^\s*(?:-\s*)?(?:(?:[A-Za-z0-9_.-]+|"[^"]*"|'[^']*')\s*:\s*)?[\[{,]"""
+)
+FLOW_USES_RE = re.compile(
+    rf"""[\{{,]\s*(?:"uses"|'uses'|uses)\s*:\s*({_YAML_SCALAR_VAL})"""
+)
 SHA_PIN_RE = re.compile(r"^[^@]+@(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 FORMALIZATION_ARTIFACT_RE = re.compile(
     r"(?:\.github/workflows/[A-Za-z0-9_./-]+\.ya?ml"
@@ -98,7 +103,7 @@ _IDENT_PART = r"[A-Za-z_][A-Za-z0-9_']*"
 _DOTTED_IDENT = rf"{_IDENT_PART}(?:\.{_IDENT_PART})*"
 _SPEC_TOKEN_RE = re.compile(
     rf"(?P<directive>^[ \t]*(?:namespace|section|end|open)\b[^\n]*)"
-    rf"|(?P<modifier>^[ \t]*(?:private|protected|noncomputable|partial|unsafe|@\[))"
+    rf"|(?P<modifier>^[ \t]*(?:(?:public|private|protected|noncomputable|partial|unsafe|local|scoped|meta)\b|@\[))"
     rf"|(?P<cmd>^[ \t]*(?:example|theorem|lemma|def|abbrev|instance|structure|inductive|class|axiom|opaque|variable|universe|set_option|#[A-Za-z_]+)\b)"
     rf"|(?P<assign>:=\s*(?:by\s+)?(?:exact\s+)?(?P<ref>{_DOTTED_IDENT})(?![A-Za-z0-9_'.]))"
     rf"|(?P<assign_other>:=)",
@@ -110,7 +115,7 @@ _CMD_START_RE = re.compile(
     r"^[ \t]*(?:example|theorem|lemma|def|abbrev|instance|structure|inductive|class|axiom|opaque|variable|universe|set_option|#[A-Za-z_]+)\b"
 )
 _MODIFIER_START_RE = re.compile(
-    r"^[ \t]*(?:private|protected|noncomputable|partial|unsafe|@\[)"
+    r"^[ \t]*(?:(?:public|private|protected|noncomputable|partial|unsafe|local|scoped|meta)\b|@\[)"
 )
 _INLINE_OPEN_RE = re.compile(r"[ \t]*open\b[^\n]*")
 
@@ -618,6 +623,79 @@ def _unquote_matching(raw: str) -> str:
     return raw
 
 
+def _strip_yaml_comment(line: str) -> str:
+    """Strip a YAML `#` comment outside single/double quotes (handling `\\` and `''` escapes)."""
+    in_single = False
+    in_double = False
+    i = 0
+    n = len(line)
+    while i < n:
+        ch = line[i]
+        if in_double:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == '"':
+                in_double = False
+        elif in_single:
+            if ch == "'":
+                if i + 1 < n and line[i + 1] == "'":
+                    i += 2
+                    continue
+                in_single = False
+        else:
+            if ch == '"':
+                in_double = True
+            elif ch == "'":
+                in_single = True
+            elif ch == "#" and (i == 0 or line[i - 1].isspace()):
+                return line[:i]
+        i += 1
+    return line
+
+
+def _extract_flow_uses(line: str) -> list[str]:
+    """Extract `uses:` values from YAML flow mappings/sequences, ignoring quoted strings."""
+    code_part = _strip_yaml_comment(line)
+    outside_quote = [True] * len(code_part)
+    in_single = False
+    in_double = False
+    i = 0
+    n = len(code_part)
+    while i < n:
+        ch = code_part[i]
+        if in_double:
+            outside_quote[i] = False
+            if ch == "\\":
+                if i + 1 < n:
+                    outside_quote[i + 1] = False
+                i += 2
+                continue
+            if ch == '"':
+                in_double = False
+        elif in_single:
+            outside_quote[i] = False
+            if ch == "'":
+                if i + 1 < n and code_part[i + 1] == "'":
+                    outside_quote[i + 1] = False
+                    i += 2
+                    continue
+                in_single = False
+        else:
+            if ch == '"':
+                in_double = True
+                outside_quote[i] = False
+            elif ch == "'":
+                in_single = True
+                outside_quote[i] = False
+        i += 1
+    return [
+        fm.group(1)
+        for fm in FLOW_USES_RE.finditer(code_part)
+        if outside_quote[fm.start()]
+    ]
+
+
 def check_workflow_sha_pins(root: Path = ROOT) -> list[str]:
     """Check all `.github/**/*.{yml,yaml}` files for 40-char SHA-1 or 64-char SHA-256 `uses:` pins."""
     local_errors: list[str] = []
@@ -637,8 +715,7 @@ def check_workflow_sha_pins(root: Path = ROOT) -> list[str]:
             if m:
                 raw_targets.append(m.group(1))
             elif FLOW_STEP_RE.match(line):
-                code_part = line.split("#", 1)[0]
-                raw_targets.extend(fm.group(1) for fm in FLOW_USES_RE.finditer(code_part))
+                raw_targets.extend(_extract_flow_uses(line))
             for raw_target in raw_targets:
                 target = _unquote_matching(raw_target)
                 if target.startswith(("./", "docker://")):

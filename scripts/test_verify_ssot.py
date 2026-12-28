@@ -530,5 +530,53 @@ class VerifySsotTests(unittest.TestCase):
             self.assertIn("actions/download-artifact@v4", joined)
 
 
+    def test_workflow_sha_pins_checks_flow_sequences_and_quoted_hashes(self) -> None:
+        sha40 = "a" * 40
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            wf = root / ".github" / "workflows" / "flow_edge.yml"
+            wf.parent.mkdir(parents=True)
+            wf.write_text(
+                "\n".join(
+                    [
+                        f"steps: [{{ uses: actions/checkout@{sha40} }}, {{ uses: actions/setup-python@v5 }}]",
+                        '      - { name: "build#1", uses: actions/checkout@v4 }',
+                        "      - { name: 'build''#1', uses: actions/setup-node@v4 }",
+                        '      - { name: "build\\\"#1", uses: actions/cache@v4 }',
+                        f'      - {{ name: "build\\\\", uses: actions/checkout@{sha40} }} # uses: actions/ignored@v1',
+                        '      - { uses: "actions/upload-artifact@v4#frag" }',
+                        '      run: echo "{ uses: actions/should-not-match@v1 }"',
+                        '      env: { MSG: "{ uses: actions/quoted-string@v1 }" }',
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            errors = ssot.check_workflow_sha_pins(root)
+            self.assertEqual(len(errors), 5, f"Unexpected errors: {errors}")
+            joined = "\n".join(errors)
+            self.assertIn("actions/setup-python@v5", joined)
+            self.assertIn("actions/checkout@v4", joined)
+            self.assertIn("actions/setup-node@v4", joined)
+            self.assertIn("actions/cache@v4", joined)
+            self.assertIn("actions/upload-artifact@v4#frag", joined)
+            self.assertNotIn("actions/ignored@v1", joined)
+            self.assertNotIn("actions/should-not-match@v1", joined)
+            self.assertNotIn("actions/quoted-string@v1", joined)
+
+    def test_spec_locks_declaration_supports_public_and_lean4_modifiers(self) -> None:
+        spec = (
+            "open TechCore in\n"
+            "public theorem lock_one : True := by\n"
+            "  let h := TechCore.LocalOnly\n"
+            "  exact h\n"
+            "public theorem lock_two : True := TechCore.Target\n"
+            "scoped theorem lock_three : True := TechCore.ScopedTarget\n"
+        )
+        self.assertFalse(ssot.spec_locks_declaration(spec, "TechCore.LocalOnly"))
+        self.assertTrue(ssot.spec_locks_declaration(spec, "TechCore.Target"))
+        self.assertTrue(ssot.spec_locks_declaration(spec, "TechCore.ScopedTarget"))
+
+
 if __name__ == "__main__":
     unittest.main()
