@@ -37,7 +37,7 @@ lake env lean TechCore/SpecCheck.lean
 lake env lean TechCore/Audit.lean
 ```
 
-Governance metadata is tracked in `formalization.yaml` and enforced in `.github/workflows/ci.yml` alongside `AGENTS.md`. Adversarial doc and governance reviews mount the shared [Qedium Doc Tavern v5.0](https://github.com/Qedium/.github/blob/main/governance/doc-tavern/README.md) pointer and domain expert pack ([Qedium tavern-experts.md](https://github.com/Qedium/.github/blob/main/.github/tavern-experts.md), `D1`–`D6`), with **`D4` Lean 4 Pure-Kernel & Mathematical Statement Fidelity Auditor** covering `lean-techcore`; public review transcripts are archived in [Doc Tavern Discussions](https://github.com/Qedium/lean-init-ide/discussions/categories/doc-tavern-文档酒馆).
+Governance metadata is tracked in `formalization.yaml` and enforced in `.github/workflows/ci.yml` alongside `AGENTS.md`. Adversarial doc and governance reviews mount the shared [Qedium Doc Tavern v5.0](https://github.com/Qedium/.github/blob/main/governance/doc-tavern/README.md) pointer and domain expert pack ([Qedium tavern-experts.md](https://github.com/Qedium/.github/blob/main/.github/tavern-experts.md), `D1`–`D6`), with **`D4` Lean 4 Pure-Kernel & Mathematical Statement Fidelity Auditor** covering `lean-techcore`; review records are archived locally in [Doc Tavern Local Archive](https://github.com/Qedium/lean-init-ide/blob/main/docs/governance/doc-tavern/INDEX.md) (never posted to Discussions).
 
 ## Roadmap
 

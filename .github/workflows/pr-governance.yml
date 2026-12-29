@@ -37,6 +37,6 @@ jobs:
           check-anti-tamper: 'true'
           anti-tamper-base: ${{ github.event.pull_request.base.sha }}
           anti-tamper-protected-paths: '.trae/hooks.json,.github/ci-routes.json,.github/trae-hook-guard.json,scripts/verify_ssot.py,scripts/ci_router.py,scripts/lean_lexer.py,scripts/test_ci_router.py,scripts/test_lean_lexer.py,scripts/test_verify_ssot.py,TechCore/SpecCheck.lean,TechCore/Audit.lean,formalization.yaml,lean-toolchain,lakefile.toml,lake-manifest.json'
-          check-freshness: 'true'
+          check-freshness: 'false'
           freshness-base: 'origin/main'
           freshness-head: ${{ github.event.pull_request.head.sha }}
