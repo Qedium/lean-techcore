@@ -30,7 +30,7 @@ jobs:
           git rev-parse --verify origin/main >/dev/null 2>&1 || git fetch --no-tags origin main:refs/remotes/origin/main
 
       - name: Run Qedium PR Governance Gate
-        uses: Qedium/.github/.github/actions/pr-governance@2df515e3c4bb1ec300f6fc310c2bb93ac04a6380
+        uses: Qedium/.github/.github/actions/pr-governance@8a0861b329ed8d5dd6956e251b338a1851f92b6e
         with:
           check-pr-body: 'true'
           check-actions-runtime: 'true'
