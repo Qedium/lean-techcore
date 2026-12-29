@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 社区交流与答疑 / Community Discussions
+    url: https://github.com/Qedium/lean-init-ide/discussions
+    about: 提问、课程反馈、翻译共建与想法讨论请走 GitHub Discussions。
