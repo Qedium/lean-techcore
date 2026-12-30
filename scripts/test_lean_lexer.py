@@ -144,5 +144,30 @@ class LeanLexerCliTests(unittest.TestCase):
                 )
 
 
+    def test_scan_forbidden_catches_same_line_axiom_and_ignores_qualified_or_print(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_cases = {
+                "SameLineDoc.lean": "def a := 1 /-- doc -/ axiom evil : False\n",
+                "SameLineOpt.lean": "set_option autoImplicit false axiom evil : False\n",
+            }
+            for filename, content in bad_cases.items():
+                (pathlib.Path(tmp) / filename).write_text(content, encoding="utf-8")
+            findings = lean_lexer.scan_forbidden_lean_files(tmp)
+            for filename in bad_cases:
+                self.assertTrue(
+                    any(filename in f and "custom axiom" in f for f in findings),
+                    msg=f"expected custom axiom finding for {filename}: {findings}",
+                )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            benign = (
+                "#print axioms Nat.add_comm\n"
+                "def useQualified := Foo.axiom\n"
+                "def axiom' : Nat := 1\n"
+            )
+            (pathlib.Path(tmp) / "Benign.lean").write_text(benign, encoding="utf-8")
+            self.assertEqual(lean_lexer.scan_forbidden_lean_files(tmp), [])
+
+
 if __name__ == "__main__":
     unittest.main()
