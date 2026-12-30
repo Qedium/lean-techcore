@@ -265,4 +265,135 @@ example (F f : R → R) (a b : R) (hab : a < b)
 
 end HyperrealCheck
 
+
+section V02ExpansionCheck
+
+-- Automation Tactics
+example {α : Type} [TechCore.Tactic.TCCommRing α] (env : Nat → α)
+    (e₁ e₂ : TechCore.Tactic.RExpr) (h : e₁.normalize = e₂.normalize) :
+    TechCore.Tactic.RExpr.eval env e₁ = TechCore.Tactic.RExpr.eval env e₂ :=
+  TechCore.Tactic.RExpr.eq_of_normalize_eq env e₁ e₂ h
+
+example (a b : PureNSA.R) :
+    (a + b) ^ 3 = a ^ 3 + 3 * a ^ 2 * b + 3 * a * b ^ 2 + b ^ 3 :=
+  TechCore.Tactic.Examples.ring_r_cube_expand a b
+
+example {a b c : PureNSA.R} (h1 : a + b ≤ 4) (h2 : b + c ≤ 6) (h3 : a + c ≤ 8) :
+    a + b + c ≤ 9 :=
+  TechCore.Tactic.Examples.linarith_r_weighted h1 h2 h3
+
+example : PureNSA.R.ofQ PureNSA.Q.half + PureNSA.R.ofQ PureNSA.Q.half = 1 :=
+  TechCore.Tactic.Examples.norm_num_r_half
+
+example (a : PureNSA.R) : 0 < a * a + 1 :=
+  TechCore.Tactic.Examples.positivity_r_sq_add_one a
+
+-- Classical ε-δ Bridge
+example (f : PureNSA.R → PureNSA.R) (a : PureNSA.R) :
+    PureNSA.ClassicalBridge.ClassicalContinuousAt f a ↔
+      PureNSA.Hyperreal.NSAContinuousAt (PureNSA.Hyperreal.starExt f) (PureNSA.Hyperreal.ofReal a) :=
+  PureNSA.ClassicalBridge.classicalContinuousAt_iff_nsaContinuousAt f a
+
+example (f : PureNSA.R → PureNSA.R) (a L : PureNSA.R) :
+    PureNSA.ClassicalBridge.HasClassicalDerivAt f a L ↔
+      PureNSA.Hyperreal.NSADiffAt (PureNSA.Hyperreal.starExt f) (PureNSA.Hyperreal.ofReal a) L :=
+  PureNSA.ClassicalBridge.hasClassicalDerivAt_iff_nsaDiffAt f a L
+
+-- Undergraduate Core: Algebra, Linear Algebra, Number Theory, Topology, Probability
+example {G : Type u} [TechCore.Algebra.TCGroup G] (a b : G) : (a * b)⁻¹ = b⁻¹ * a⁻¹ :=
+  TechCore.Algebra.mul_inv_rev a b
+
+example {G H : Type u} [TechCore.Algebra.TCGroup G] [TechCore.Algebra.TCGroup H]
+    (f : TechCore.Algebra.GroupHom G H) :
+    (∀ a b : G, f.toFun a = f.toFun b → a = b) ↔ ∀ a : G, f.ker a → a = 1 :=
+  TechCore.Algebra.GroupHom.injective_iff_ker_trivial f
+
+example {R : Type u} [TechCore.Algebra.TCCommRing R]
+    (A B : TechCore.LinearAlgebra.Mat2 R) : (A.mul B).det = A.det * B.det :=
+  TechCore.LinearAlgebra.Mat2.det_mul A B
+
+example {K : Type u} [TechCore.Algebra.TCField K]
+    {A : TechCore.LinearAlgebra.Mat2 K} (h : A.det ≠ 0) :
+    A.mul A.inv = TechCore.LinearAlgebra.Mat2.id :=
+  TechCore.LinearAlgebra.Mat2.mul_inv_of_det_ne_zero h
+
+example (a b : Nat) : ∃ x y : Int, (a.gcd b : Int) = x * (a : Int) + y * (b : Int) :=
+  TechCore.NumberTheory.bezout a b
+
+example (n : Nat) : ∃ p, n < p ∧ TechCore.NumberTheory.IsPrime p :=
+  TechCore.NumberTheory.infinitely_many_primes n
+
+example {X : Type u} {Y : Type v}
+    [TechCore.Topology.TCMetricSpace X] [TechCore.Topology.TCMetricSpace Y] (f : X → Y) :
+    TechCore.Topology.MetricContinuous f ↔ TechCore.Topology.OpenPreimageContinuous f :=
+  TechCore.Topology.metricContinuous_iff_openPreimage f
+
+example : TechCore.Topology.IsComplete PureNSA.R :=
+  TechCore.Topology.real_isComplete
+
+example {n : Nat} (P : TechCore.Probability.FinProbSpace n)
+    {A B : Fin n → Prop} (hA : P.prob A ≠ 0) (hB : P.prob B ≠ 0) :
+    P.condProb A B = P.condProb B A * P.prob A / P.prob B :=
+  TechCore.Probability.FinProbSpace.bayes_theorem P hA hB
+
+example {n : Nat} (P : TechCore.Probability.FinProbSpace n)
+    {X : Fin n → PureNSA.R} {a : PureNSA.R} (hX : ∀ i : Fin n, 0 ≤ X i) :
+    (a * P.prob fun i => a ≤ X i) ≤ P.expect X :=
+  TechCore.Probability.FinProbSpace.markov_ineq P hX
+
+-- Full Nonstandard Analysis Suite
+example (A : PureNSA.InternalTransfer.InternalNatSet)
+    (h : ∀ n : Nat, PureNSA.InternalTransfer.memNatSet A (PureNSA.Hypernat.ofNat n)) :
+    ∃ ω, ω.IsInfinite ∧ PureNSA.InternalTransfer.memNatSet A ω :=
+  PureNSA.InternalTransfer.overspill_nat A h
+
+example (A : PureNSA.InternalTransfer.InternalNatSet)
+    (h : ∀ ω : PureNSA.Hypernat, ω.IsInfinite → PureNSA.InternalTransfer.memNatSet A ω) :
+    ∃ n, PureNSA.InternalTransfer.memNatSet A (PureNSA.Hypernat.ofNat n) :=
+  PureNSA.InternalTransfer.underspill_nat A h
+
+example (a : PureNSA.InternalTransfer.InternalRealSeq)
+    (h : ∀ n : Nat, (PureNSA.InternalTransfer.evalSeq a (PureNSA.Hypernat.ofNat n)).Infinitesimal) :
+    ∃ ν, ν.IsInfinite ∧ ∀ k : PureNSA.Hypernat, k.hnat_le ν →
+      (PureNSA.InternalTransfer.evalSeq a k).Infinitesimal :=
+  PureNSA.InternalTransfer.robinson_sequential_lemma a h
+
+example (S : PureNSA.R → Prop) :
+    PureNSA.Topology.IsOpen S ↔
+      ∀ x : PureNSA.R, S x → ∀ y : *ℝ, y ≈ PureNSA.Hyperreal.ofReal x →
+        PureNSA.Topology.starSetExt S y :=
+  PureNSA.Topology.isOpen_iff_monad_subset S
+
+example (a b : PureNSA.R) (hab : a ≤ b) (x : *ℝ)
+    (ha : PureNSA.Hyperreal.ofReal a ≤ x) (hb : x ≤ PureNSA.Hyperreal.ofReal b) :
+    ∃ c, a ≤ c ∧ c ≤ b ∧ x ≈ PureNSA.Hyperreal.ofReal c :=
+  PureNSA.Topology.robinson_compact_interval a b hab x ha hb
+
+example (s : Nat → PureNSA.R) (hb : ∃ M, ∀ n : Nat, (s n).rabs ≤ M) :
+    ∃ L,
+      PureNSA.Hyperreal.seqExt s PureNSA.Hypernat.omega ≈ PureNSA.Hyperreal.ofReal L ∧
+        ∀ ε : PureNSA.R, 0 < ε → ∀ N : Nat, ∃ n, N ≤ n ∧ (s n - L).rabs < ε :=
+  PureNSA.Topology.nsa_bolzano_weierstrass s hb
+
+example (f : PureNSA.SContinuity.InternalRealFun) (x : PureNSA.R)
+    (hfin : (PureNSA.SContinuity.evalFun f (PureNSA.Hyperreal.ofReal x)).Finite)
+    (hsc : PureNSA.SContinuity.SContinuousAt (PureNSA.SContinuity.evalFun f) (PureNSA.Hyperreal.ofReal x)) :
+    PureNSA.SContinuity.ClassicalContinuousAt
+      (fun y => (PureNSA.SContinuity.evalFun f (PureNSA.Hyperreal.ofReal y)).st) x :=
+  PureNSA.SContinuity.shadow_continuousAt f x hfin hsc
+
+example (a : Nat → PureNSA.R) :
+    (∃ S, PureNSA.SContinuity.nsaSeriesConverges a S) ↔
+      ∀ M N : PureNSA.Hypernat, M.IsInfinite → M.hnat_le N →
+        (PureNSA.SContinuity.hyperfiniteSumIncl a M N).Infinitesimal :=
+  PureNSA.SContinuity.nsaSeriesConverges_cauchy_iff a
+
+example (Ω : PureNSA.Loeb.HyperfiniteSpace) {A B : PureNSA.Loeb.InternalEvent}
+    (h : PureNSA.Loeb.eventDisjoint Ω A B) :
+    PureNSA.Loeb.loebPreMeasure Ω (PureNSA.Loeb.eventUnion A B) =
+      PureNSA.Loeb.loebPreMeasure Ω A + PureNSA.Loeb.loebPreMeasure Ω B :=
+  PureNSA.Loeb.loebPreMeasure_add_disjoint Ω h
+
+end V02ExpansionCheck
+
 end TechCore.SpecCheck

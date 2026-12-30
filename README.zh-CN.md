@@ -4,7 +4,7 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25445877.svg)](https://doi.org/10.5281/zenodo.25445877)
 
-面向 **Lean 4.36.0** 的**零 Mathlib、纯 `Init`、零自定义公理**本科数学与战术基础库：体积精简到可直接打包进浏览器 **`wasm32`** 运行时，同时在桌面端 Lean 4 完全通用。
+面向 **Lean 4.36.0** 的**零 Mathlib、纯 `Init`、零自定义公理**本科数学、非标准分析与轻量自动化战术基础库：体积精简到可直接打包进浏览器 **`wasm32`** 运行时，同时在桌面端 Lean 4 完全通用。
 
 ## 核心特性与实测指标
 
@@ -12,20 +12,27 @@
 | --- | --- |
 | Lean 工具链 | `leanprover/lean4:v4.36.0` |
 | 外部依赖 | 无（仅依赖 Lean 4 内置 `Init`，零 Mathlib） |
-| 核心模块 | `TechCore/Analysis/Nonstandard.lean`（重导出入口）、`TechCore/Analysis/Nonstandard/Rationals.lean`、`TechCore/Analysis/Nonstandard/Reals.lean`、`TechCore/Analysis/Nonstandard/Ultrafilter.lean`、`TechCore/Analysis/Nonstandard/Hyperreal.lean`、`TechCore/Analysis/Nonstandard/Hypernat.lean`、`TechCore/Analysis/Nonstandard/Calculus.lean`、`TechCore/Audit.lean`、`TechCore/SpecCheck.lean` |
-| 编译产物 `.olean` 体积 | 约 5.64 MiB（适配 `wasm32` 浏览器端） |
-| 公理审计（51 条核心定理） | 严格仅依赖 `[propext, Classical.choice, Quot.sound]`，零 `sorry`、零自定义 `axiom` |
+| 核心模块 | `TechCore/Analysis/Nonstandard.lean`（重导出入口）、`TechCore/Analysis/Nonstandard/Rationals.lean`、`TechCore/Analysis/Nonstandard/Reals.lean`、`TechCore/Analysis/Nonstandard/Ultrafilter.lean`、`TechCore/Analysis/Nonstandard/Hyperreal.lean`、`TechCore/Analysis/Nonstandard/Hypernat.lean`、`TechCore/Analysis/Nonstandard/Calculus.lean`、`TechCore/Analysis/Nonstandard/InternalTransfer.lean`、`TechCore/Analysis/Nonstandard/Topology.lean`、`TechCore/Analysis/Nonstandard/SContinuity.lean`、`TechCore/Analysis/Nonstandard/Loeb.lean`、`TechCore/Analysis/Nonstandard/Suite.lean`、`TechCore/Analysis/ClassicalBridge.lean`、`TechCore/Algebra/Basic.lean`、`TechCore/LinearAlgebra/Basic.lean`、`TechCore/NumberTheory/Basic.lean`、`TechCore/Topology/Metric.lean`、`TechCore/Probability/Finite.lean`、`TechCore/Undergrad.lean`、`TechCore/Tactic/Ring.lean`、`TechCore/Tactic/Linarith.lean`、`TechCore/Tactic/NormNum.lean`、`TechCore/Tactic.lean`、`TechCore/Audit.lean`、`TechCore/SpecCheck.lean` |
+| 编译产物 `.olean` 体积 | 约 16.4 MiB（适配 `wasm32` 浏览器端） |
+| 公理审计（77 条核心定理） | 严格仅依赖 `[propext, Classical.choice, Quot.sound]`，零 `sorry`、零自定义 `axiom` |
 | 独立内核重放 | 通过 `lean4export` + Rust `nanoda` 校验（`.github/workflows/independent-kernel.yml`） |
 
-## 已涵盖模块（v0.1.0）
+## 已涵盖模块（v0.2.0）
 
-- **数系与非标准基础（`Q → R → 超滤子 → *ℝ → 标准部分 st`）**：有理数 `Q`、完备实数 `R`（阿基米德性质、上确界、单调有界收敛、闭区间套）、Zorn 引理构造非主超滤子 `U`、超实数域 `*ℝ`、无穷小 `ε` 与标准部分映射 `st`（`st_add`、`st_mul`、`st_inv`、`st_div`）。
-- **7 个零依赖手动战术（Tactics）**：直接基于 `Init` 编写的轻量代数与不等式战术，无需引入 Mathlib 的重型战术依赖。
-- **本科微积分与非标准分析核心定理**：
-  - 数列极限（唯一性、加乘运算，以及与经典 `ε-N` 极限等价定理 `nsaSeqLim_iff_seqLim`）；
-  - 连续性、介值定理（`nsa_ivt`）、极值定理（`nsa_evt`、`nsa_evt_min`）与闭区间一致连续性（`nsa_uniform_cont_of_cont`）；
-  - 完整求导法则（常数、恒等、加、数乘、乘、幂、除、链式法则 `comp`）、Fermat 极值定理、Rolle 定理（`nsa_rolle`）、拉格朗日中值定理（`nsa_mvt`）与单调性判定（`deriv_pos_mono`）；
-  - 超有限 Riemann 积分（线性性、常数积分）与微积分基本定理（`nsa_ftc`）。
+- **数系与非标准分析全家桶（`PureNSA`）**：
+  - 有理数 `Q`、完备实数 `R`、Zorn 引理构造非主超滤子 `U`、超实数域 `*ℝ`、无穷小 `ε`、标准部分映射 `st` 与非标准微积分（数列极限、介值/极值定理、求导法则、Rolle/MVT、超有限 Riemann 积分与 FTC）；
+  - **内部集、溢流与传递原理（`InternalTransfer.lean`）**：`*ℕ`/`*ℝ` 内部集、内部归纳法、溢流/下溢流原理、罗宾逊序列引理与基础传递原理；
+  - **非标准拓扑学（`Topology.lean`）**：单子（Monad）、星系（Galaxy）、开闭集的非标准刻画、罗宾逊紧致性定理与单无穷下标 Bolzano-Weierstrass；
+  - **S-连续性、超有限级数与 Loeb 预测度（`SContinuity.lean`、`Loeb.lean`）**：影函数连续性、非标准级数无穷尾巴 Cauchy 准则、一二阶泰勒展开，以及超有限计数测度与 Loeb 预测度。
+- **零 Mathlib 轻量自动化战术套件（`TechCore/Tactic/`）**：
+  - 反射式交换环归一化（`tc_ring`）、Fourier-Motzkin 线性不等式求解（`tc_linarith`）、内核校验数值化简（`tc_norm_num`）与正性证明（`tc_positivity`），覆盖 `Nat`、`Int`、`PureNSA.Q`、`PureNSA.R`，严格零 `native_decide`。
+- **本科数学核心基础（`TechCore/Undergrad.lean`）**：
+  - **经典 `ε-δ` 桥接（`ClassicalBridge.lean`）**：经典 Weierstrass 连续性/导数与非标准分析定义的双向等价桥接定理；
+  - **抽象代数（`TechCore/Algebra/Basic.lean`）**：`TCMonoid`、`TCGroup`、`TCAbelianGroup`、`TCRing`、`TCCommRing`、`TCField`、同态与核及 `Int`/`PureNSA.Q`/`PureNSA.R` 实例；
+  - **线性代数（`TechCore/LinearAlgebra/Basic.lean`）**：向量空间、线性映射、`Mat2`（行列式乘法性、伴随与可逆性）与 `Mat3`；
+  - **初等数论（`TechCore/NumberTheory/Basic.lean`）**：整除、GCD、Bézout 恒等式、欧几里得引理、素数无穷定理与模同余算术；
+  - **度量空间拓扑（`TechCore/Topology/Metric.lean`）**：度量空间、开闭集、`ε-δ` 与开集原像连续性等价、Cauchy 序列与 `PureNSA.R` 完备性；
+  - **有限概率论（`TechCore/Probability/Finite.lean`）**：有限概率空间、补集与容斥公式、条件概率与 Bayes 公式、期望线性性与 Markov 不等式。
 
 ## 本地构建、SSOT 校验与公理审计
 
@@ -41,9 +48,8 @@ lake env lean TechCore/Audit.lean
 
 ## 路线图
 
-- 补齐与非标准表述对应的经典 Weierstrass `ε-δ` 桥接定理模块。
-- 逐步扩展本科数学基础模块（线性代数、初等概率论）。
-- 接入 `Qedium/lean4-wasm` 打包为 `wasm32` 扩展包，支持在 `Qedium/lean-init-ide` 浏览器内按需加载。
+- 接入 `Qedium/lean4-wasm` 打包为 `wasm32` / `wasm64` 按需扩展包，支持在 `Qedium/lean-init-ide` 浏览器内按需加载。
+- 后续扩展多元微积分、初等 ODE 与更深入的 Loeb 测度构造。
 
 ## 开源许可
 

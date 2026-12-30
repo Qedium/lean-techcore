@@ -58,3 +58,31 @@ import TechCore
 #print axioms PureNSA.Hyperreal.nsaIntegral_const
 #print axioms PureNSA.Hyperreal.nsa_uniform_cont_of_cont
 #print axioms PureNSA.Hyperreal.nsa_ftc
+
+-- v0.2.0 Automation Tactics, Undergraduate Core & Full Nonstandard Analysis Suite
+#print axioms TechCore.Tactic.RExpr.eq_of_normalize_eq
+#print axioms TechCore.Tactic.Examples.ring_r_cube_expand
+#print axioms TechCore.Tactic.Examples.linarith_r_weighted
+#print axioms TechCore.Tactic.Examples.norm_num_r_half
+#print axioms TechCore.Tactic.Examples.positivity_r_sq_add_one
+#print axioms PureNSA.ClassicalBridge.classicalContinuousAt_iff_nsaContinuousAt
+#print axioms PureNSA.ClassicalBridge.hasClassicalDerivAt_iff_nsaDiffAt
+#print axioms TechCore.Algebra.mul_inv_rev
+#print axioms TechCore.Algebra.GroupHom.injective_iff_ker_trivial
+#print axioms TechCore.LinearAlgebra.Mat2.det_mul
+#print axioms TechCore.LinearAlgebra.Mat2.mul_inv_of_det_ne_zero
+#print axioms TechCore.NumberTheory.bezout
+#print axioms TechCore.NumberTheory.infinitely_many_primes
+#print axioms TechCore.Topology.metricContinuous_iff_openPreimage
+#print axioms TechCore.Topology.real_isComplete
+#print axioms TechCore.Probability.FinProbSpace.bayes_theorem
+#print axioms TechCore.Probability.FinProbSpace.markov_ineq
+#print axioms PureNSA.InternalTransfer.overspill_nat
+#print axioms PureNSA.InternalTransfer.underspill_nat
+#print axioms PureNSA.InternalTransfer.robinson_sequential_lemma
+#print axioms PureNSA.Topology.isOpen_iff_monad_subset
+#print axioms PureNSA.Topology.robinson_compact_interval
+#print axioms PureNSA.Topology.nsa_bolzano_weierstrass
+#print axioms PureNSA.SContinuity.shadow_continuousAt
+#print axioms PureNSA.SContinuity.nsaSeriesConverges_cauchy_iff
+#print axioms PureNSA.Loeb.loebPreMeasure_add_disjoint
