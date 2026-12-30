@@ -3,13 +3,15 @@
   Pure Lean 4.36.0 (Init + Rationals + Reals only — zero Mathlib, zero sorry,
   zero native_decide, zero custom axioms).
 
-  Proof-producing reflective commutative ring / polynomial normalizer tactic
-  `tc_ring`, working over `Nat` (commutative semiring via `Int` cast), `Int`,
-  `PureNSA.Q`, `PureNSA.R`, and any type with a `TCCommRing` instance.
+  Proof-producing reflective commutative ring / polynomial normalizer tactics
+  `tc_ring` and `tc_ring_nf`, working over `Nat` (commutative semiring via `Int`
+  cast), `Int`, `PureNSA.Q`, `PureNSA.R`, `PureNSA.Hyperreal` (`*ℝ`), and any
+  type with a `TCCommRing` instance.
 -/
 import Lean
 import TechCore.Analysis.Nonstandard.Rationals
 import TechCore.Analysis.Nonstandard.Reals
+import TechCore.Analysis.Nonstandard.Hyperreal
 
 set_option autoImplicit false
 
@@ -109,6 +111,10 @@ theorem pow_add (a : α) (m : Nat) : ∀ n : Nat, a ^ (m + n) = a ^ m * a ^ n
   | n + 1 => by
     rw [← Nat.add_assoc, pow_succ, pow_add a m n, pow_succ, mul_assoc]
 
+theorem pow_one (a : α) : a ^ 1 = a := by
+  change a ^ (0 + 1) = a
+  rw [pow_succ, pow_zero, one_mul]
+
 theorem ofInt_sub (m n : Int) : ofInt (α := α) (m - n) = ofInt m - ofInt n := by
   rw [Int.sub_eq_add_neg, ofInt_add, ofInt_neg, sub_eq_add_neg]
 
@@ -198,6 +204,63 @@ instance instTCCommRingR : TCCommRing PureNSA.R where
       PureNSA.R.ofQ (PureNSA.Q.ofInt m) * PureNSA.R.ofQ (PureNSA.Q.ofInt n)
     rw [← PureNSA.R.ofQ_mul]
     exact congrArg PureNSA.R.ofQ (instTCCommRingQ.ofInt_mul m n)
+
+/-- Embedding of `Int` into `PureNSA.Hyperreal` (`*ℝ`). -/
+def hyperrealOfInt (z : Int) : PureNSA.Hyperreal :=
+  PureNSA.Hyperreal.ofReal (PureNSA.R.ofInt z)
+
+instance instTCCommRingHyperreal : TCCommRing PureNSA.Hyperreal where
+  zero := 0
+  one := 1
+  ofInt := hyperrealOfInt
+  add_assoc := PureNSA.Hyperreal.add_assoc
+  add_comm := PureNSA.Hyperreal.add_comm
+  zero_add := PureNSA.Hyperreal.zero_add
+  add_neg_cancel := PureNSA.Hyperreal.add_neg_cancel
+  sub_eq_add_neg := PureNSA.Hyperreal.sub_eq_add_neg
+  mul_assoc := PureNSA.Hyperreal.mul_assoc
+  mul_comm := PureNSA.Hyperreal.mul_comm
+  one_mul := PureNSA.Hyperreal.one_mul
+  left_distrib := PureNSA.Hyperreal.left_distrib
+  pow_zero := PureNSA.Hyperreal.pow_zero
+  pow_succ := PureNSA.Hyperreal.pow_succ
+  ofInt_zero := rfl
+  ofInt_one := rfl
+  ofInt_add := fun m n => by
+    change PureNSA.Hyperreal.ofReal (PureNSA.R.ofInt (m + n)) =
+      PureNSA.Hyperreal.ofReal (PureNSA.R.ofInt m) +
+        PureNSA.Hyperreal.ofReal (PureNSA.R.ofInt n)
+    rw [← PureNSA.Hyperreal.ofReal_add]
+    exact congrArg PureNSA.Hyperreal.ofReal (instTCCommRingR.ofInt_add m n)
+  ofInt_neg := fun m => by
+    change PureNSA.Hyperreal.ofReal (PureNSA.R.ofInt (-m)) =
+      -PureNSA.Hyperreal.ofReal (PureNSA.R.ofInt m)
+    rw [← PureNSA.Hyperreal.ofReal_neg]
+    exact congrArg PureNSA.Hyperreal.ofReal (instTCCommRingR.ofInt_neg m)
+  ofInt_mul := fun m n => by
+    change PureNSA.Hyperreal.ofReal (PureNSA.R.ofInt (m * n)) =
+      PureNSA.Hyperreal.ofReal (PureNSA.R.ofInt m) *
+        PureNSA.Hyperreal.ofReal (PureNSA.R.ofInt n)
+    rw [← PureNSA.Hyperreal.ofReal_mul]
+    exact congrArg PureNSA.Hyperreal.ofReal (instTCCommRingR.ofInt_mul m n)
+
+-- Type-specific symbolic exponent lemmas for reliable `simp only` preprocessing
+theorem int_pow_add (a : Int) (m n : Nat) : a ^ (m + n) = a ^ m * a ^ n :=
+  TCCommRing.pow_add (α := Int) a m n
+theorem int_pow_one (a : Int) : a ^ 1 = a := TCCommRing.pow_one (α := Int) a
+
+theorem q_pow_add (a : PureNSA.Q) (m n : Nat) : a ^ (m + n) = a ^ m * a ^ n :=
+  TCCommRing.pow_add (α := PureNSA.Q) a m n
+theorem q_pow_one (a : PureNSA.Q) : a ^ 1 = a := TCCommRing.pow_one (α := PureNSA.Q) a
+
+theorem r_pow_add (a : PureNSA.R) (m n : Nat) : a ^ (m + n) = a ^ m * a ^ n :=
+  TCCommRing.pow_add (α := PureNSA.R) a m n
+theorem r_pow_one (a : PureNSA.R) : a ^ 1 = a := TCCommRing.pow_one (α := PureNSA.R) a
+
+theorem hyp_pow_add (a : PureNSA.Hyperreal) (m n : Nat) : a ^ (m + n) = a ^ m * a ^ n :=
+  TCCommRing.pow_add (α := PureNSA.Hyperreal) a m n
+theorem hyp_pow_one (a : PureNSA.Hyperreal) : a ^ 1 = a :=
+  TCCommRing.pow_one (α := PureNSA.Hyperreal) a
 
 -- ============================================================================
 -- Part 2: Reflected Polynomial Normal Form (Sorted Distributed Representation)
@@ -547,6 +610,14 @@ def getIntLitAux : Nat → Expr → MetaM (Option Int)
       return (← getNatLit? (e.getArg! 0)).map Int.ofNat
     if e.isAppOfArity ``PureNSA.R.ofQ 1 then
       return ← getIntLitAux fuel (e.getArg! 0)
+    if e.isAppOfArity ``PureNSA.Hyperreal.ofReal 1 then
+      return ← getIntLitAux fuel (e.getArg! 0)
+    if e.isAppOfArity ``PureNSA.Hyperreal.ofQ 1 then
+      return ← getIntLitAux fuel (e.getArg! 0)
+    if e.isAppOfArity ``PureNSA.Hyperreal.ofNat 1 then
+      return (← getNatLit? (e.getArg! 0)).map Int.ofNat
+    if e.isAppOfArity ``hyperrealOfInt 1 then
+      return ← getIntLitAux fuel (e.getArg! 0)
     if e.isAppOfArity ``TCCommRing.ofInt 3 then
       return ← getIntLitAux fuel (e.getArg! 2)
     if e.isAppOfArity ``TCCommRing.zero 2 then
@@ -611,19 +682,23 @@ def reifyExprAux (α : Expr) (st : IO.Ref ReifyState) : Nat → Expr → MetaM E
     -- Constant integer literal
     if let some z ← getIntLit? e then
       return mkApp (mkConst ``RExpr.const) (toExpr z)
-    -- Also recognize `PureNSA.Q.add/sub/neg/mul` and `PureNSA.R.add/sub/neg/mul`
-    if e.isAppOfArity ``PureNSA.Q.add 2 || e.isAppOfArity ``PureNSA.R.add 2 then
+    -- Also recognize `PureNSA.Q/R/Hyperreal` add/sub/neg/mul
+    if e.isAppOfArity ``PureNSA.Q.add 2 || e.isAppOfArity ``PureNSA.R.add 2 ||
+       e.isAppOfArity ``PureNSA.Hyperreal.add 2 then
       let a ← reifyExprAux α st fuel (e.getArg! 0)
       let b ← reifyExprAux α st fuel (e.getArg! 1)
       return mkApp2 (mkConst ``RExpr.add) a b
-    if e.isAppOfArity ``PureNSA.Q.sub 2 || e.isAppOfArity ``PureNSA.R.sub 2 then
+    if e.isAppOfArity ``PureNSA.Q.sub 2 || e.isAppOfArity ``PureNSA.R.sub 2 ||
+       e.isAppOfArity ``PureNSA.Hyperreal.sub 2 then
       let a ← reifyExprAux α st fuel (e.getArg! 0)
       let b ← reifyExprAux α st fuel (e.getArg! 1)
       return mkApp2 (mkConst ``RExpr.sub) a b
-    if e.isAppOfArity ``PureNSA.Q.neg 1 || e.isAppOfArity ``PureNSA.R.neg 1 then
+    if e.isAppOfArity ``PureNSA.Q.neg 1 || e.isAppOfArity ``PureNSA.R.neg 1 ||
+       e.isAppOfArity ``PureNSA.Hyperreal.neg 1 then
       let a ← reifyExprAux α st fuel (e.getArg! 0)
       return mkApp (mkConst ``RExpr.neg) a
-    if e.isAppOfArity ``PureNSA.Q.mul 2 || e.isAppOfArity ``PureNSA.R.mul 2 then
+    if e.isAppOfArity ``PureNSA.Q.mul 2 || e.isAppOfArity ``PureNSA.R.mul 2 ||
+       e.isAppOfArity ``PureNSA.Hyperreal.mul 2 then
       let a ← reifyExprAux α st fuel (e.getArg! 0)
       let b ← reifyExprAux α st fuel (e.getArg! 1)
       return mkApp2 (mkConst ``RExpr.mul) a b
@@ -650,6 +725,366 @@ def buildEnvExpr (α : Expr) (zeroExpr : Expr) (vars : Array Expr) : MetaM Expr 
     body := mkApp5 iteConst α cond dec v body
   return mkLambda `i .default natExpr body
 
+-- ============================================================================
+-- Part 5: Constant-Denominator Helpers for PureNSA.Q, PureNSA.R, Hyperreal
+-- ============================================================================
+
+section ConstDenomHelpers
+
+theorem q_ofInt_ne_zero {z : Int} (hz : z ≠ 0) : PureNSA.Q.ofInt z ≠ 0 := by
+  intro h
+  have hex : PureNSA.PreQ.equiv (PureNSA.PreQ.ofInt z) (PureNSA.PreQ.ofInt 0) :=
+    Quotient.exact h
+  change z * 1 = 0 * 1 at hex
+  omega
+
+theorem r_ofInt_ne_zero {z : Int} (hz : z ≠ 0) : PureNSA.R.ofInt z ≠ 0 := by
+  intro h
+  have hlt_or_gt : z < 0 ∨ 0 < z := by omega
+  rcases hlt_or_gt with hlt | hgt
+  · have hq : PureNSA.Q.ofInt z < PureNSA.Q.ofInt 0 := by
+      change z * 1 < 0 * 1; omega
+    have hr : PureNSA.R.ofQ (PureNSA.Q.ofInt z) < PureNSA.R.ofQ (PureNSA.Q.ofInt 0) :=
+      PureNSA.R.ofQ_lt_ofQ hq
+    change PureNSA.R.ofInt z < 0 at hr
+    rw [h] at hr
+    exact PureNSA.R.lt_irrefl 0 hr
+  · have hq : PureNSA.Q.ofInt 0 < PureNSA.Q.ofInt z := by
+      change 0 * 1 < z * 1; omega
+    have hr : PureNSA.R.ofQ (PureNSA.Q.ofInt 0) < PureNSA.R.ofQ (PureNSA.Q.ofInt z) :=
+      PureNSA.R.ofQ_lt_ofQ hq
+    change 0 < PureNSA.R.ofInt z at hr
+    rw [h] at hr
+    exact PureNSA.R.lt_irrefl 0 hr
+
+theorem hyp_ofInt_ne_zero {z : Int} (hz : z ≠ 0) : hyperrealOfInt z ≠ 0 := by
+  intro h
+  have hlt_or_gt : z < 0 ∨ 0 < z := by omega
+  rcases hlt_or_gt with hlt | hgt
+  · have hq : PureNSA.Q.ofInt z < PureNSA.Q.ofInt 0 := by
+      change z * 1 < 0 * 1; omega
+    have hr : PureNSA.R.ofInt z < 0 := PureNSA.R.ofQ_lt_ofQ hq
+    have hh : hyperrealOfInt z < 0 := PureNSA.Hyperreal.ofReal_lt_ofReal hr
+    rw [h] at hh
+    exact PureNSA.Hyperreal.lt_irrefl 0 hh
+  · have hq : PureNSA.Q.ofInt 0 < PureNSA.Q.ofInt z := by
+      change 0 * 1 < z * 1; omega
+    have hr : 0 < PureNSA.R.ofInt z := PureNSA.R.ofQ_lt_ofQ hq
+    have hh : 0 < hyperrealOfInt z := PureNSA.Hyperreal.ofReal_lt_ofReal hr
+    rw [h] at hh
+    exact PureNSA.Hyperreal.lt_irrefl 0 hh
+
+theorem q_mul_div_cancel {a b : PureNSA.Q} (hb : b ≠ 0) : (a / b) * b = a := by
+  change (a * PureNSA.Q.inv b) * b = a
+  rw [PureNSA.Q.mul_assoc, PureNSA.Q.inv_mul_cancel hb, PureNSA.Q.mul_one]
+
+theorem r_mul_div_cancel {a b : PureNSA.R} (hb : b ≠ 0) : (a / b) * b = a := by
+  rw [PureNSA.R.div_eq_mul_inv, PureNSA.R.mul_assoc, PureNSA.R.inv_mul_cancel hb, PureNSA.R.mul_one]
+
+theorem hyp_mul_div_cancel {a b : PureNSA.Hyperreal} (hb : b ≠ 0) : (a / b) * b = a := by
+  rw [PureNSA.Hyperreal.div_eq_mul_inv, PureNSA.Hyperreal.mul_assoc,
+      PureNSA.Hyperreal.inv_mul_cancel hb, PureNSA.Hyperreal.mul_one]
+
+theorem q_eq_of_mul_eq_mul_right {a b c : PureNSA.Q} (hc : c ≠ 0)
+    (h : a * c = b * c) : a = b := by
+  have h1 := congrArg (fun x => x * PureNSA.Q.inv c) h
+  simpa only [PureNSA.Q.mul_assoc, PureNSA.Q.mul_inv_cancel hc, PureNSA.Q.mul_one] using h1
+
+theorem r_eq_of_mul_eq_mul_right {a b c : PureNSA.R} (hc : c ≠ 0)
+    (h : a * c = b * c) : a = b := by
+  have h1 := congrArg (fun x => x * PureNSA.R.inv c) h
+  simpa only [PureNSA.R.mul_assoc, PureNSA.R.mul_inv_cancel hc, PureNSA.R.mul_one] using h1
+
+theorem hyp_eq_of_mul_eq_mul_right {a b c : PureNSA.Hyperreal} (hc : c ≠ 0)
+    (h : a * c = b * c) : a = b := by
+  have h1 := congrArg (fun x => x * PureNSA.Hyperreal.inv c) h
+  simpa only [PureNSA.Hyperreal.mul_assoc, PureNSA.Hyperreal.mul_inv_cancel hc,
+    PureNSA.Hyperreal.mul_one] using h1
+
+theorem q_div_eq_mul_inv (a b : PureNSA.Q) : a / b = a * PureNSA.Q.inv b := rfl
+theorem q_div_mul_cancel_const (a : PureNSA.Q) (d q : Int) (hd : d ≠ 0) :
+    (a / PureNSA.Q.ofInt d) * PureNSA.Q.ofInt (d * q) = a * PureNSA.Q.ofInt q := by
+  have hm : PureNSA.Q.ofInt (d * q) = PureNSA.Q.ofInt d * PureNSA.Q.ofInt q :=
+    instTCCommRingQ.ofInt_mul d q
+  rw [hm, ← PureNSA.Q.mul_assoc, q_mul_div_cancel (q_ofInt_ne_zero hd)]
+
+theorem r_div_mul_cancel_const (a : PureNSA.R) (d q : Int) (hd : d ≠ 0) :
+    (a / PureNSA.R.ofInt d) * PureNSA.R.ofInt (d * q) = a * PureNSA.R.ofInt q := by
+  have hm : PureNSA.R.ofInt (d * q) = PureNSA.R.ofInt d * PureNSA.R.ofInt q :=
+    instTCCommRingR.ofInt_mul d q
+  rw [hm, ← PureNSA.R.mul_assoc, r_mul_div_cancel (r_ofInt_ne_zero hd)]
+
+theorem hyp_div_mul_cancel_const (a : PureNSA.Hyperreal) (d q : Int) (hd : d ≠ 0) :
+    (a / hyperrealOfInt d) * hyperrealOfInt (d * q) = a * hyperrealOfInt q := by
+  have hm : hyperrealOfInt (d * q) = hyperrealOfInt d * hyperrealOfInt q :=
+    instTCCommRingHyperreal.ofInt_mul d q
+  rw [hm, ← PureNSA.Hyperreal.mul_assoc, hyp_mul_div_cancel (hyp_ofInt_ne_zero hd)]
+
+end ConstDenomHelpers
+
+/-- Fuel-bounded collector for nonzero concrete integer denominators in `a / d`. -/
+def collectConstDenomsAux : Nat → Expr → MetaM (List Int)
+  | 0, _ => return []
+  | fuel + 1, e => do
+    let e ← instantiateMVars e
+    if e.isAppOfArity ``HDiv.hDiv 6 then
+      let numDs ← collectConstDenomsAux fuel (e.getArg! 4)
+      let denExpr := e.getArg! 5
+      match ← getIntLit? denExpr with
+      | some z =>
+        if z != 0 then
+          return z :: numDs
+        else
+          return numDs
+      | none =>
+        let denDs ← collectConstDenomsAux fuel denExpr
+        return numDs ++ denDs
+    else
+      match e with
+      | .app f a =>
+        let df ← collectConstDenomsAux fuel f
+        let da ← collectConstDenomsAux fuel a
+        return df ++ da
+      | _ => return []
+
+/-- Deduplicate a list of integers while preserving order. -/
+def dedupInts : List Int → List Int
+  | [] => []
+  | x :: xs =>
+    let rest := dedupInts xs
+    if rest.contains x then rest else x :: rest
+
+/-- Check if an expression contains `HDiv.hDiv`. -/
+def hasDivAux : Nat → Expr → Bool
+  | 0, _ => false
+  | fuel + 1, e =>
+    if e.isAppOfArity ``HDiv.hDiv 6 then true
+    else
+      match e with
+      | .app f a => hasDivAux fuel f || hasDivAux fuel a
+      | _ => false
+
+/-- Check if `α` is one of `PureNSA.Q`, `PureNSA.R`, or `PureNSA.Hyperreal` and
+    return the corresponding `cancelLemma`, `eqMulLemma`, `neZeroLemma`, `ofIntFn`. -/
+def constDenomSpec? (α : Expr) : MetaM (Option (Name × Name × Name × Name)) := do
+  if ← isDefEq α (mkConst ``PureNSA.Q) then
+    return some (``q_div_mul_cancel_const, ``q_eq_of_mul_eq_mul_right, ``q_ofInt_ne_zero, ``PureNSA.Q.ofInt)
+  if ← isDefEq α (mkConst ``PureNSA.R) then
+    return some (``r_div_mul_cancel_const, ``r_eq_of_mul_eq_mul_right, ``r_ofInt_ne_zero, ``PureNSA.R.ofInt)
+  if ← isDefEq α (mkConst ``PureNSA.Hyperreal) then
+    return some (``hyp_div_mul_cancel_const, ``hyp_eq_of_mul_eq_mul_right, ``hyp_ofInt_ne_zero, ``hyperrealOfInt)
+  return none
+
+/-- Prove `e * ofInt P = e'` where all concrete integer divisions dividing `P` are cleared. -/
+def clearDivMulAux (α inst : Expr) (ofIntFn cancelName : Name) (pVal : Int) :
+    Nat → Expr → MetaM (Expr × Expr)
+  | 0, e => do
+    let pExpr := mkApp (mkConst ofIntFn) (toExpr pVal)
+    let rhs ← mkAppM ``HMul.hMul #[e, pExpr]
+    return (rhs, ← mkEqRefl rhs)
+  | fuel + 1, e => do
+    let e ← instantiateMVars e
+    let pExpr := mkApp (mkConst ofIntFn) (toExpr pVal)
+    -- Division by concrete integer divisor of pVal
+    if e.isAppOfArity ``HDiv.hDiv 6 then
+      let num := e.getArg! 4
+      let den := e.getArg! 5
+      if let some d ← getIntLit? den then
+        if d != 0 && pVal % d == 0 then
+          let q := pVal / d
+          let dExpr := toExpr d
+          let qExpr := toExpr q
+          let qOfInt := mkApp (mkConst ofIntFn) qExpr
+          let numQ ← mkAppM ``HMul.hMul #[num, qOfInt]
+          let hdPf ← mkDecideProof (← mkAppM ``Ne #[dExpr, toExpr (0 : Int)])
+          let cancelPf := mkApp4 (mkConst cancelName) num dExpr qExpr hdPf
+          let lhs0 ← mkAppM ``HMul.hMul #[e, pExpr]
+          let pf ← mkExpectedTypeHint cancelPf (← mkEq lhs0 numQ)
+          return (numQ, pf)
+      let rhs ← mkAppM ``HMul.hMul #[e, pExpr]
+      return (rhs, ← mkEqRefl rhs)
+    -- Binary add: `(a + b) * P = a' + b'`
+    if e.isAppOfArity ``HAdd.hAdd 6 then
+      let a := e.getArg! 4
+      let b := e.getArg! 5
+      let (a', pa) ← clearDivMulAux α inst ofIntFn cancelName pVal fuel a
+      let (b', pb) ← clearDivMulAux α inst ofIntFn cancelName pVal fuel b
+      let addFn := mkApp4 e.getAppFn (e.getArg! 0) (e.getArg! 1) (e.getArg! 2) (e.getArg! 3)
+      let pf0 ← mkAppOptM ``TCCommRing.right_distrib #[α, inst, a, b, pExpr]
+      let pfAdd ← mkCongr (← mkCongrArg addFn pa) pb
+      let pf ← mkEqTrans pf0 pfAdd
+      return (mkApp2 addFn a' b', pf)
+    -- Binary sub: `(a - b) * P = a' - b'`
+    if e.isAppOfArity ``HSub.hSub 6 then
+      let a := e.getArg! 4
+      let b := e.getArg! 5
+      let (a', pa) ← clearDivMulAux α inst ofIntFn cancelName pVal fuel a
+      let (b', pb) ← clearDivMulAux α inst ofIntFn cancelName pVal fuel b
+      let subFn := mkApp4 e.getAppFn (e.getArg! 0) (e.getArg! 1) (e.getArg! 2) (e.getArg! 3)
+      let mulInst ← synthInstance (mkApp3 (mkConst ``HMul [Level.zero, Level.zero, Level.zero]) α α α)
+      let mulFn := mkApp4 (mkConst ``HMul.hMul [Level.zero, Level.zero, Level.zero]) α α α mulInst
+      let addInst ← synthInstance (mkApp3 (mkConst ``HAdd [Level.zero, Level.zero, Level.zero]) α α α)
+      let addFn := mkApp4 (mkConst ``HAdd.hAdd [Level.zero, Level.zero, Level.zero]) α α α addInst
+      let negB ← mkAppM ``Neg.neg #[b]
+      let aP ← mkAppM ``HMul.hMul #[a, pExpr]
+      let bP ← mkAppM ``HMul.hMul #[b, pExpr]
+      let subStep ← mkAppOptM ``TCCommRing.sub_eq_add_neg #[α, inst, a, b]
+      let step1 ← mkCongrFun (← mkCongrArg mulFn subStep) pExpr
+      let step2 ← mkAppOptM ``TCCommRing.right_distrib #[α, inst, a, negB, pExpr]
+      let negMulStep ← mkAppOptM ``TCCommRing.neg_mul #[α, inst, b, pExpr]
+      let step3 ← mkCongrArg (mkApp addFn aP) negMulStep
+      let step4 ← mkEqSymm (← mkAppOptM ``TCCommRing.sub_eq_add_neg #[α, inst, aP, bP])
+      let step5 ← mkCongr (← mkCongrArg subFn pa) pb
+      let pf ← mkEqTrans step1 (← mkEqTrans step2 (← mkEqTrans step3 (← mkEqTrans step4 step5)))
+      return (mkApp2 subFn a' b', pf)
+    -- Unary neg: `(-a) * P = -a'`
+    if e.isAppOfArity ``Neg.neg 3 then
+      let a := e.getArg! 2
+      let (a', pa) ← clearDivMulAux α inst ofIntFn cancelName pVal fuel a
+      let negFn := mkApp2 (mkConst ``Neg.neg [Level.zero]) α (e.getArg! 1)
+      let negMul ← mkAppOptM ``TCCommRing.neg_mul #[α, inst, a, pExpr]
+      let negCongr ← mkCongrArg negFn pa
+      return (mkApp negFn a', ← mkEqTrans negMul negCongr)
+    -- Binary mul: push `* P` into a factor containing a division
+    if e.isAppOfArity ``HMul.hMul 6 then
+      let a := e.getArg! 4
+      let b := e.getArg! 5
+      let mulFn := mkApp4 e.getAppFn (e.getArg! 0) (e.getArg! 1) (e.getArg! 2) (e.getArg! 3)
+      if hasDivAux 32 b then
+        let (b', pb) ← clearDivMulAux α inst ofIntFn cancelName pVal fuel b
+        let assocPf ← mkAppOptM ``TCCommRing.mul_assoc #[α, inst, a, b, pExpr]
+        let step2 ← mkCongrArg (mkApp mulFn a) pb
+        return (mkApp2 mulFn a b', ← mkEqTrans assocPf step2)
+      else if hasDivAux 32 a then
+        let (a', pa) ← clearDivMulAux α inst ofIntFn cancelName pVal fuel a
+        let assoc1 ← mkAppOptM ``TCCommRing.mul_assoc #[α, inst, a, b, pExpr]
+        let comm ← mkAppOptM ``TCCommRing.mul_comm #[α, inst, b, pExpr]
+        let assoc2 ← mkEqSymm (← mkAppOptM ``TCCommRing.mul_assoc #[α, inst, a, pExpr, b])
+        let stepComm ← mkCongrArg (mkApp mulFn a) comm
+        let stepCongr ← mkCongrFun (← mkCongrArg mulFn pa) b
+        return (mkApp2 mulFn a' b, ← mkEqTrans assoc1 (← mkEqTrans stepComm (← mkEqTrans assoc2 stepCongr)))
+    let rhs ← mkAppM ``HMul.hMul #[e, pExpr]
+    return (rhs, ← mkEqRefl rhs)
+
+-- ============================================================================
+-- Part 6: `tc_ring_nf` Expression Renderer and Tactics
+-- ============================================================================
+
+/-- Convert a sorted list of variable indices into `(varIdx, exponent)` runs. -/
+def groupMono : Mono → List (Nat × Nat)
+  | [] => []
+  | x :: xs =>
+    match groupMono xs with
+    | (y, k) :: rest =>
+      if x == y then (y, k + 1) :: rest
+      else (x, 1) :: (y, k) :: rest
+    | [] => [(x, 1)]
+
+/-- Build an `Expr` for a monomial using `vars` (e.g. `a ^ 2 * b`). -/
+def monoToExpr (_α : Expr) (oneExpr : Expr) (vars : Array Expr) (m : Mono) : MetaM Expr := do
+  let groups := groupMono m
+  match groups with
+  | [] => return oneExpr
+  | g :: gs =>
+    let mkFactor := fun (idx, exp) => do
+      let v := vars[idx]!
+      if exp == 1 then return v
+      else mkAppM ``HPow.hPow #[v, toExpr exp]
+    let mut acc ← mkFactor g
+    for f in gs do
+      let fe ← mkFactor f
+      acc ← mkAppM ``HMul.hMul #[acc, fe]
+    return acc
+
+/-- Build an `Expr` for an integer constant in ring `α`. -/
+def intToRingExpr (α inst : Expr) (z : Int) : MetaM Expr := do
+  if ← isDefEq α (mkConst ``Int) then
+    return toExpr z
+  if ← isDefEq α (mkConst ``PureNSA.Q) then
+    if z ≥ 0 then
+      return mkApp (mkConst ``PureNSA.Q.ofInt) (toExpr z)
+    else
+      return ← mkAppM ``Neg.neg #[mkApp (mkConst ``PureNSA.Q.ofInt) (toExpr (-z))]
+  if ← isDefEq α (mkConst ``PureNSA.R) then
+    if z ≥ 0 then
+      return mkApp (mkConst ``PureNSA.R.ofInt) (toExpr z)
+    else
+      return ← mkAppM ``Neg.neg #[mkApp (mkConst ``PureNSA.R.ofInt) (toExpr (-z))]
+  if ← isDefEq α (mkConst ``PureNSA.Hyperreal) then
+    if z ≥ 0 then
+      return mkApp (mkConst ``hyperrealOfInt) (toExpr z)
+    else
+      return ← mkAppM ``Neg.neg #[mkApp (mkConst ``hyperrealOfInt) (toExpr (-z))]
+  mkAppOptM ``TCCommRing.ofInt #[α, inst, toExpr z]
+
+/-- Build an `Expr` for a single term `(c, m)`. -/
+def termToExpr (α inst oneExpr : Expr) (vars : Array Expr) (t : Term) : MetaM Expr := do
+  let (c, m) := t
+  if m.isEmpty then
+    intToRingExpr α inst c
+  else
+    let mExpr ← monoToExpr α oneExpr vars m
+    if c == 1 then
+      return mExpr
+    else if c == -1 then
+      mkAppM ``Neg.neg #[mExpr]
+    else if c > 0 then
+      let cExpr ← intToRingExpr α inst c
+      mkAppM ``HMul.hMul #[cExpr, mExpr]
+    else
+      let cExpr ← intToRingExpr α inst (-c)
+      mkAppM ``Neg.neg #[← mkAppM ``HMul.hMul #[cExpr, mExpr]]
+
+/-- Build a clean canonical `Expr` from a normalized `Poly` (as a `List (Int × List Nat)`). -/
+def polyToExpr (α inst zeroExpr oneExpr : Expr) (vars : Array Expr) (p : Poly) : MetaM Expr := do
+  match p with
+  | [] => return zeroExpr
+  | t :: ts =>
+    let mut acc ← termToExpr α inst oneExpr vars t
+    for u in ts do
+      if u.1 < 0 then
+        let posU ← termToExpr α inst oneExpr vars (-u.1, u.2)
+        acc ← mkAppM ``HSub.hSub #[acc, posU]
+      else
+        let ue ← termToExpr α inst oneExpr vars u
+        acc ← mkAppM ``HAdd.hAdd #[acc, ue]
+    return acc
+
+/-- Decode a reduced `Poly` kernel `Expr` into a Meta-level `Poly`. -/
+def decodePolyAux : Nat → Expr → MetaM Poly
+  | 0, _ => return []
+  | fuel + 1, e => do
+    let e ← instantiateMVars e
+    if e.isAppOfArity ``List.nil 1 then return []
+    if e.isAppOfArity ``List.cons 3 then
+      let hd := e.getArg! 1
+      let tl := e.getArg! 2
+      let rest ← decodePolyAux fuel tl
+      if hd.isAppOfArity ``Prod.mk 4 then
+        let cExpr := hd.getArg! 2
+        let mExpr := hd.getArg! 3
+        let c ← match ← getIntLit? cExpr with
+          | some z => pure z
+          | none => throwError "tc_ring_nf: failed to decode coefficient {cExpr}"
+        let m ← decodeMonoAux fuel mExpr
+        return (c, m) :: rest
+      else
+        throwError "tc_ring_nf: unexpected term {hd}"
+    throwError "tc_ring_nf: unexpected polynomial {e}"
+where
+  decodeMonoAux : Nat → Expr → MetaM Mono
+    | 0, _ => return []
+    | fuel + 1, e => do
+      let e ← instantiateMVars e
+      if e.isAppOfArity ``List.nil 1 then return []
+      if e.isAppOfArity ``List.cons 3 then
+        let idx ← match ← getNatLit? (e.getArg! 1) with
+          | some n => pure n
+          | none => throwError "tc_ring_nf: failed to decode var index {e.getArg! 1}"
+        let rest ← decodeMonoAux fuel (e.getArg! 2)
+        return idx :: rest
+      throwError "tc_ring_nf: unexpected monomial {e}"
+
 /-- Build a proof of `lhs = rhs` over a `TCCommRing` type `α` using reflective normalization. -/
 def proveRingEq (α : Expr) (lhs rhs : Expr) : MetaM Expr := do
   let instType := mkApp (mkConst ``TCCommRing) α
@@ -671,13 +1106,46 @@ def proveRingEq (α : Expr) (lhs rhs : Expr) : MetaM Expr := do
   let pf ← mkAppOptM ``RExpr.eq_of_normalize_eq #[α, inst, env, re1, re2, normEq]
   return pf
 
+/-- Normalize a single ring expression `e : α`, returning `(e_nf, pf : e = e_nf)`. -/
+def proveRingNormalize (α : Expr) (e : Expr) : MetaM (Expr × Expr) := do
+  let instType := mkApp (mkConst ``TCCommRing) α
+  let inst ← synthInstance instType
+  let zeroExpr ← mkAppOptM ``TCCommRing.zero #[α, inst]
+  let oneExpr ← mkAppOptM ``TCCommRing.one #[α, inst]
+  let st ← IO.mkRef ({} : ReifyState)
+  let re ← reifyExpr α e st
+  let s ← st.get
+  let normExpr := mkApp (mkConst ``RExpr.normalize) re
+  let n ← withTransparency .all do reduce normExpr
+  let poly ← decodePolyAux 1024 n
+  let eNf ← polyToExpr α inst zeroExpr oneExpr s.vars poly
+  let pf ← proveRingEq α e eNf
+  return (eNf, pf)
+
+/-- Preprocess symbolic powers like `x ^ (n + 1)` → `x ^ n * x` and `x ^ (n + k)` → `x ^ n * x ^ k`. -/
+def preprocessPowAtGoal : TacticM Unit := do
+  evalTactic (← `(tactic|
+    try simp only [int_pow_add, int_pow_one, q_pow_add, q_pow_one,
+      r_pow_add, r_pow_one, hyp_pow_add, hyp_pow_one,
+      Nat.pow_add, Nat.pow_one]))
+
+/-- Preprocess symbolic powers in a local hypothesis. -/
+def preprocessPowAtHyp (h : TSyntax `ident) : TacticM Unit := do
+  evalTactic (← `(tactic|
+    try simp only [int_pow_add, int_pow_one, q_pow_add, q_pow_one,
+      r_pow_add, r_pow_one, hyp_pow_add, hyp_pow_one,
+      Nat.pow_add, Nat.pow_one] at $h:ident))
+
 /-- Core `tc_ring` tactic: proves polynomial/ring equalities on `Nat`, `Int`, `PureNSA.Q`,
-    `PureNSA.R`, and any `TCCommRing` instance without Mathlib or `native_decide`. -/
+    `PureNSA.R`, `PureNSA.Hyperreal` (`*ℝ`), and any `TCCommRing` instance without Mathlib
+    or `native_decide`. Handles simple symbolic powers (`x ^ (n + 1)`) and constant-denominator
+    rational scaling (`(x + y) / 2 = x / 2 + y / 2`, `x / 2 + x / 3 = 5 * x / 6`). -/
 elab "tc_ring" : tactic => do
   withMainContext do
+    preprocessPowAtGoal
+    if (← getGoals).isEmpty then return
     let goal ← getMainGoal
-    let target ← goal.getType
-    let target ← instantiateMVars target
+    let target ← instantiateMVars (← goal.getType)
     let some (α, lhs, rhs) := target.eq?
       | throwError "tc_ring: expected an equality goal, got {target}"
     -- Handle Nat semiring equalities by casting to Int
@@ -698,8 +1166,79 @@ elab "tc_ring" : tactic => do
         setGoals []
       | _ => throwError "tc_ring: failed to cast Nat equality to Int"
     else
+      -- Check for constant integer denominators on Q, R, Hyperreal
+      if hasDivAux 64 lhs || hasDivAux 64 rhs then
+        if let some (cancelName, eqMulName, neZeroName, ofIntFn) ← constDenomSpec? α then
+          let ds := dedupInts ((← collectConstDenomsAux 64 lhs) ++ (← collectConstDenomsAux 64 rhs))
+          if !ds.isEmpty then
+            let pVal := ds.foldl (fun acc d => acc * d) 1
+            if pVal != 0 then
+              let inst ← synthInstance (mkApp (mkConst ``TCCommRing) α)
+              let pExpr := toExpr pVal
+              let hpIntNe ← mkDecideProof (← mkAppM ``Ne #[pExpr, toExpr (0 : Int)])
+              let hpNe := mkApp2 (mkConst neZeroName) pExpr hpIntNe
+              let (lhs', pl) ← clearDivMulAux α inst ofIntFn cancelName pVal 128 lhs
+              let (rhs', pr) ← clearDivMulAux α inst ofIntFn cancelName pVal 128 rhs
+              let eqCleared ← proveRingEq α lhs' rhs'
+              -- lhs * P = lhs' = rhs' = rhs * P
+              let mulEq ← mkEqTrans pl (← mkEqTrans eqCleared (← mkEqSymm pr))
+              let pf := mkApp5 (mkConst eqMulName) lhs rhs (mkApp (mkConst ofIntFn) pExpr) hpNe mulEq
+              goal.assign pf
+              setGoals []
+              return
       let pf ← proveRingEq α lhs rhs
       goal.assign pf
       setGoals []
+
+/-- Normalize an equality or binary relation target in place via `tc_ring_nf`. -/
+def normalizePropExpr (prop : Expr) : MetaM (Expr × Expr) := do
+  let prop ← instantiateMVars prop
+  -- Equality: `lhs = rhs`
+  if let some (α, lhs, rhs) := prop.eq? then
+    let (lhs', pl) ← proveRingNormalize α lhs
+    let (rhs', pr) ← proveRingNormalize α rhs
+    let prop' ← mkEq lhs' rhs'
+    let eqPf ← mkCongr (← mkCongrArg (mkConst ``Eq [Level.succ Level.zero] |>.app α) pl) pr
+    return (prop', eqPf)
+  -- Binary relations: `≤`, `<`
+  if prop.isAppOfArity ``LE.le 4 || prop.isAppOfArity ``LT.lt 4 then
+    let α := prop.getArg! 0
+    let lhs := prop.getArg! 2
+    let rhs := prop.getArg! 3
+    let (lhs', pl) ← proveRingNormalize α lhs
+    let (rhs', pr) ← proveRingNormalize α rhs
+    let fn := mkApp2 prop.getAppFn (prop.getArg! 0) (prop.getArg! 1)
+    let prop' := mkApp2 fn lhs' rhs'
+    let eqPf ← mkCongr (← mkCongrArg fn pl) pr
+    return (prop', eqPf)
+  throwError "tc_ring_nf: expected an equality or inequality (≤, <), got {prop}"
+
+/-- `tc_ring_nf`: normalizes ring expressions in the goal into canonical expanded form.
+    Closes equality goals automatically if both sides normalize to the same expression. -/
+elab "tc_ring_nf" : tactic => do
+  withMainContext do
+    preprocessPowAtGoal
+    if (← getGoals).isEmpty then return
+    let goal ← getMainGoal
+    let target ← instantiateMVars (← goal.getType)
+    let (target', eqPf) ← normalizePropExpr target
+    let newGoal ← goal.replaceTargetEq target' eqPf
+    setGoals [newGoal]
+    if let some (_, lhs', rhs') := target'.eq? then
+      if lhs' == rhs' then
+        newGoal.assign (← mkEqRefl lhs')
+        setGoals []
+
+/-- `tc_ring_nf at h`: normalizes ring expressions in a local hypothesis `h` into
+    canonical expanded form. -/
+elab "tc_ring_nf" "at" h:ident : tactic => do
+  withMainContext do
+    preprocessPowAtHyp h
+    let goal ← getMainGoal
+    let fvarId ← getFVarId h
+    let ldecl ← fvarId.getDecl
+    let (type', eqPf) ← normalizePropExpr ldecl.type
+    let res ← goal.replaceLocalDecl fvarId type' eqPf
+    setGoals [res.mvarId]
 
 end TechCore.Tactic

@@ -86,3 +86,9 @@ import TechCore
 #print axioms PureNSA.SContinuity.shadow_continuousAt
 #print axioms PureNSA.SContinuity.nsaSeriesConverges_cauchy_iff
 #print axioms PureNSA.Loeb.loebPreMeasure_add_disjoint
+#print axioms TechCore.Tactic.Examples.ring_hyp_cube_expand
+#print axioms TechCore.Tactic.Examples.ring_r_pow_succ
+#print axioms TechCore.Tactic.Examples.ring_r_div_const_add
+#print axioms TechCore.Tactic.Examples.ring_nf_r_hyp
+#print axioms TechCore.Tactic.Examples.field_simp_r_sq_add_one
+#print axioms TechCore.Tactic.Examples.field_simp_hyp_add_frac

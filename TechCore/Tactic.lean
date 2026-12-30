@@ -5,14 +5,17 @@
   zero native_decide, zero custom axioms).
 
   Exports:
-  - `tc_ring`       (TechCore.Tactic.Ring)     — reflective commutative ring normalizer
-  - `tc_linarith`   (TechCore.Tactic.Linarith) — Fourier-Motzkin linear inequality solver
-  - `tc_norm_num`   (TechCore.Tactic.NormNum)  — kernel-checked concrete arithmetic evaluator
-  - `tc_positivity` (TechCore.Tactic.NormNum)  — kernel-checked positivity/nonnegativity prover
+  - `tc_ring`       (TechCore.Tactic.Ring)      — reflective commutative ring normalizer
+  - `tc_ring_nf`    (TechCore.Tactic.Ring)      — in-place polynomial normal-form rewriter
+  - `tc_linarith`   (TechCore.Tactic.Linarith)  — Fourier-Motzkin linear inequality solver
+  - `tc_norm_num`   (TechCore.Tactic.NormNum)   — kernel-checked concrete arithmetic evaluator
+  - `tc_positivity` (TechCore.Tactic.NormNum)   — kernel-checked positivity/nonnegativity prover
+  - `tc_field_simp` (TechCore.Tactic.FieldSimp) — denominator-clearing field simplifier
 -/
 import TechCore.Tactic.Ring
 import TechCore.Tactic.Linarith
 import TechCore.Tactic.NormNum
+import TechCore.Tactic.FieldSimp
 
 set_option autoImplicit false
 
@@ -127,5 +130,75 @@ theorem positivity_r_pow_pos {a : R} (ha : 0 < a) (n : Nat) : 0 < a ^ n := by
   tc_positivity
 theorem positivity_r_ne_zero {a : R} (ha : 0 < a) : a ≠ 0 := by
   tc_positivity
+
+-- ============================================================================
+-- 5. `tc_ring` on `*ℝ` (Hyperreal), symbolic powers, and constant denominators
+-- ============================================================================
+
+theorem ring_hyp_diff_sq (x y : *ℝ) : (x + y) * (x - y) = x * x - y * y := by tc_ring
+theorem ring_hyp_sq_expand (a dx : *ℝ) :
+    (a + dx) ^ 2 = a ^ 2 + 2 * a * dx + dx ^ 2 := by tc_ring
+theorem ring_hyp_cube_expand (a b : *ℝ) :
+    (a + b) ^ 3 = a ^ 3 + 3 * a ^ 2 * b + 3 * a * b ^ 2 + b ^ 3 := by tc_ring
+
+theorem ring_int_pow_succ (x : Int) (n : Nat) :
+    x ^ (n + 1) + x ^ n * x = 2 * x ^ (n + 1) := by tc_ring
+theorem ring_q_pow_succ (x : Q) (n : Nat) :
+    x ^ (n + 1) + x ^ n * x = 2 * x ^ (n + 1) := by tc_ring
+theorem ring_r_pow_succ (x : R) (n : Nat) :
+    x ^ (n + 1) + x ^ n * x = 2 * x ^ (n + 1) := by tc_ring
+theorem ring_hyp_pow_succ (x : *ℝ) (n : Nat) :
+    x ^ (n + 1) + x ^ n * x = 2 * x ^ (n + 1) := by tc_ring
+
+theorem ring_q_div_const_distrib (x y : Q) : (x + y) / 2 = x / 2 + y / 2 := by tc_ring
+theorem ring_q_div_const_add (x : Q) : x / 2 + x / 3 = 5 * x / 6 := by tc_ring
+theorem ring_r_div_const_distrib (x y : R) : (x + y) / 2 = x / 2 + y / 2 := by tc_ring
+theorem ring_r_div_const_add (x : R) : x / 2 + x / 3 = 5 * x / 6 := by tc_ring
+
+-- ============================================================================
+-- 6. `tc_ring_nf` and `tc_ring_nf at h` verified examples
+-- ============================================================================
+
+theorem ring_nf_q_goal (a b : Q) : (a + b) ^ 2 = a ^ 2 + 2 * a * b + b ^ 2 := by
+  tc_ring_nf
+
+theorem ring_nf_r_hyp {a b c : R} (h : (a + b) * (a - b) = c) :
+    a ^ 2 - b ^ 2 = c := by
+  tc_ring_nf at h
+  exact h
+
+theorem ring_nf_hyp_hyp {a b c : *ℝ} (h : (a + b) ^ 2 = c) :
+    a ^ 2 + 2 * a * b + b ^ 2 = c := by
+  tc_ring_nf at h
+  rw [← h]
+  tc_ring
+
+-- ============================================================================
+-- 7. `tc_field_simp; tc_ring` verified examples (Q, R, *ℝ)
+-- ============================================================================
+
+theorem field_simp_q_add_frac {a b c d : Q} (hb : b ≠ 0) (hd : d ≠ 0) :
+    a / b + c / d = (a * d + b * c) / (b * d) := by
+  tc_field_simp; tc_ring
+
+theorem field_simp_q_sq_add_one (x y a : Q) :
+    (x + y) / (a * a + 1) = x / (a * a + 1) + y / (a * a + 1) := by
+  tc_field_simp; tc_ring
+
+theorem field_simp_r_add_frac {a b c d : R} (hb : b ≠ 0) (hd : d ≠ 0) :
+    a / b + c / d = (a * d + b * c) / (b * d) := by
+  tc_field_simp; tc_ring
+
+theorem field_simp_r_sq_add_one (x y a : R) :
+    (x + y) / (a * a + 1) = x / (a * a + 1) + y / (a * a + 1) := by
+  tc_field_simp; tc_ring
+
+theorem field_simp_hyp_add_frac {a b c d : *ℝ} (hb : b ≠ 0) (hd : d ≠ 0) :
+    a / b + c / d = (a * d + b * c) / (b * d) := by
+  tc_field_simp; tc_ring
+
+theorem field_simp_hyp_sq_add_one (x y a : *ℝ) :
+    (x + y) / (a * a + 1) = x / (a * a + 1) + y / (a * a + 1) := by
+  tc_field_simp; tc_ring
 
 end TechCore.Tactic.Examples

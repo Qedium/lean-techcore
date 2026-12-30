@@ -12,9 +12,9 @@
 | --- | --- |
 | Lean 工具链 | `leanprover/lean4:v4.36.0` |
 | 外部依赖 | 无（仅依赖 Lean 4 内置 `Init`，零 Mathlib） |
-| 核心模块 | `TechCore/Analysis/Nonstandard.lean`（重导出入口）、`TechCore/Analysis/Nonstandard/Rationals.lean`、`TechCore/Analysis/Nonstandard/Reals.lean`、`TechCore/Analysis/Nonstandard/Ultrafilter.lean`、`TechCore/Analysis/Nonstandard/Hyperreal.lean`、`TechCore/Analysis/Nonstandard/Hypernat.lean`、`TechCore/Analysis/Nonstandard/Calculus.lean`、`TechCore/Analysis/Nonstandard/InternalTransfer.lean`、`TechCore/Analysis/Nonstandard/Topology.lean`、`TechCore/Analysis/Nonstandard/SContinuity.lean`、`TechCore/Analysis/Nonstandard/Loeb.lean`、`TechCore/Analysis/Nonstandard/Suite.lean`、`TechCore/Analysis/ClassicalBridge.lean`、`TechCore/Algebra/Basic.lean`、`TechCore/LinearAlgebra/Basic.lean`、`TechCore/NumberTheory/Basic.lean`、`TechCore/Topology/Metric.lean`、`TechCore/Probability/Finite.lean`、`TechCore/Undergrad.lean`、`TechCore/Tactic/Ring.lean`、`TechCore/Tactic/Linarith.lean`、`TechCore/Tactic/NormNum.lean`、`TechCore/Tactic.lean`、`TechCore/Audit.lean`、`TechCore/SpecCheck.lean` |
-| 编译产物 `.olean` 体积 | 约 16.4 MiB（适配 `wasm32` 浏览器端） |
-| 公理审计（77 条核心定理） | 严格仅依赖 `[propext, Classical.choice, Quot.sound]`，零 `sorry`、零自定义 `axiom` |
+| 核心模块 | `TechCore/Analysis/Nonstandard.lean`（重导出入口）、`TechCore/Analysis/Nonstandard/Rationals.lean`、`TechCore/Analysis/Nonstandard/Reals.lean`、`TechCore/Analysis/Nonstandard/Ultrafilter.lean`、`TechCore/Analysis/Nonstandard/Hyperreal.lean`、`TechCore/Analysis/Nonstandard/Hypernat.lean`、`TechCore/Analysis/Nonstandard/Calculus.lean`、`TechCore/Analysis/Nonstandard/InternalTransfer.lean`、`TechCore/Analysis/Nonstandard/Topology.lean`、`TechCore/Analysis/Nonstandard/SContinuity.lean`、`TechCore/Analysis/Nonstandard/Loeb.lean`、`TechCore/Analysis/Nonstandard/Suite.lean`、`TechCore/Analysis/ClassicalBridge.lean`、`TechCore/Algebra/Basic.lean`、`TechCore/LinearAlgebra/Basic.lean`、`TechCore/NumberTheory/Basic.lean`、`TechCore/Topology/Metric.lean`、`TechCore/Probability/Finite.lean`、`TechCore/Undergrad.lean`、`TechCore/Tactic/Ring.lean`、`TechCore/Tactic/Linarith.lean`、`TechCore/Tactic/NormNum.lean`、`TechCore/Tactic/FieldSimp.lean`、`TechCore/Tactic.lean`、`TechCore/Audit.lean`、`TechCore/SpecCheck.lean` |
+| 编译产物 `.olean` 体积 | 约 18.3 MiB（适配 `wasm32` 浏览器端） |
+| 公理审计（83 条核心定理） | 严格仅依赖 `[propext, Classical.choice, Quot.sound]`，零 `sorry`、零自定义 `axiom` |
 | 独立内核重放 | 通过 `lean4export` + Rust `nanoda` 校验（`.github/workflows/independent-kernel.yml`） |
 
 ## 已涵盖模块（v0.2.0）
@@ -25,7 +25,7 @@
   - **非标准拓扑学（`Topology.lean`）**：单子（Monad）、星系（Galaxy）、开闭集的非标准刻画、罗宾逊紧致性定理与单无穷下标 Bolzano-Weierstrass；
   - **S-连续性、超有限级数与 Loeb 预测度（`SContinuity.lean`、`Loeb.lean`）**：影函数连续性、非标准级数无穷尾巴 Cauchy 准则、一二阶泰勒展开，以及超有限计数测度与 Loeb 预测度。
 - **零 Mathlib 轻量自动化战术套件（`TechCore/Tactic/`）**：
-  - 反射式交换环归一化（`tc_ring`）、Fourier-Motzkin 线性不等式求解（`tc_linarith`）、内核校验数值化简（`tc_norm_num`）与正性证明（`tc_positivity`），覆盖 `Nat`、`Int`、`PureNSA.Q`、`PureNSA.R`，严格零 `native_decide`。
+  - 反射式交换环归一化（`tc_ring`、`tc_ring_nf`）、自动清分母（`tc_field_simp`）、Fourier-Motzkin 线性不等式求解（`tc_linarith`）、内核校验数值化简（`tc_norm_num`）与正性证明（`tc_positivity`），覆盖 `Nat`、`Int`、`PureNSA.Q`、`PureNSA.R` 与 `*ℝ`，严格零 `native_decide`。
 - **本科数学核心基础（`TechCore/Undergrad.lean`）**：
   - **经典 `ε-δ` 桥接（`ClassicalBridge.lean`）**：经典 Weierstrass 连续性/导数与非标准分析定义的双向等价桥接定理；
   - **抽象代数（`TechCore/Algebra/Basic.lean`）**：`TCMonoid`、`TCGroup`、`TCAbelianGroup`、`TCRing`、`TCCommRing`、`TCField`、同态与核及 `Int`/`PureNSA.Q`/`PureNSA.R` 实例；

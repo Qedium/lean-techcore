@@ -394,6 +394,31 @@ example (Ω : PureNSA.Loeb.HyperfiniteSpace) {A B : PureNSA.Loeb.InternalEvent}
       PureNSA.Loeb.loebPreMeasure Ω A + PureNSA.Loeb.loebPreMeasure Ω B :=
   PureNSA.Loeb.loebPreMeasure_add_disjoint Ω h
 
+
+-- Tactic upgrades: *ℝ, symbolic pow, rational scalars, tc_ring_nf, tc_field_simp
+example (a b : *ℝ) :
+    (a + b) ^ 3 = a ^ 3 + 3 * a ^ 2 * b + 3 * a * b ^ 2 + b ^ 3 :=
+  TechCore.Tactic.Examples.ring_hyp_cube_expand a b
+
+example (x : PureNSA.R) (n : Nat) :
+    x ^ (n + 1) + x ^ n * x = 2 * x ^ (n + 1) :=
+  TechCore.Tactic.Examples.ring_r_pow_succ x n
+
+example (x : PureNSA.R) : x / 2 + x / 3 = 5 * x / 6 :=
+  TechCore.Tactic.Examples.ring_r_div_const_add x
+
+example {a b c : PureNSA.R} (h : (a + b) * (a - b) = c) : a ^ 2 - b ^ 2 = c :=
+  TechCore.Tactic.Examples.ring_nf_r_hyp h
+
+example (x y a : PureNSA.R) :
+    (x + y) / (a * a + 1) = x / (a * a + 1) + y / (a * a + 1) :=
+  TechCore.Tactic.Examples.field_simp_r_sq_add_one x y a
+
+example {a b c d : *ℝ} (hb : b ≠ 0) (hd : d ≠ 0) :
+    a / b + c / d = (a * d + b * c) / (b * d) :=
+  TechCore.Tactic.Examples.field_simp_hyp_add_frac hb hd
+
 end V02ExpansionCheck
+
 
 end TechCore.SpecCheck
