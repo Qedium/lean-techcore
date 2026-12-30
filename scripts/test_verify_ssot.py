@@ -578,5 +578,33 @@ class VerifySsotTests(unittest.TestCase):
         self.assertTrue(ssot.spec_locks_declaration(spec, "TechCore.ScopedTarget"))
 
 
+    def test_workflow_sha_pins_detects_multiline_flow_mapping_and_skips_block_scalars(self) -> None:
+        pinned = "0123456789abcdef0123456789abcdef01234567"
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            wf_dir = root / ".github" / "workflows"
+            wf_dir.mkdir(parents=True)
+            (wf_dir / "multiline.yml").write_text(
+                "jobs:\n"
+                "  j:\n"
+                "    steps:\n"
+                "      - { name: step1,\n"
+                "          id: build, uses: actions/checkout@v4 }\n"
+                "      - { name: step2,\n"
+                f"          id: ok, uses: actions/checkout@{pinned} }}\n"
+                "      - name: inline script with braces\n"
+                "        run: |\n"
+                '          echo "{ not a yaml flow mapping"\n'
+                "          echo 'id: x, uses: actions/checkout@v4'\n"
+                "      - name: normal after block scalar\n"
+                f"        uses: actions/setup-python@{pinned}\n",
+                encoding="utf-8",
+            )
+            errors = ssot.check_workflow_sha_pins(root)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn(".github/workflows/multiline.yml:5:", errors[0])
+            self.assertIn("actions/checkout@v4", errors[0])
+
+
 if __name__ == "__main__":
     unittest.main()

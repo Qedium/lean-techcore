@@ -696,6 +696,43 @@ def _extract_flow_uses(line: str) -> list[str]:
     ]
 
 
+_BLOCK_SCALAR_RE = re.compile(r"(?:^\s*-\s*|:\s+)[|>](?:[+-][1-9]?|[1-9][+-]?)?\s*$")
+
+
+def _flow_depth_delta(code_part: str) -> int:
+    """Return net YAML flow bracket depth delta (`{`/`[` vs `}`/`]`) outside quotes."""
+    delta = 0
+    in_single = False
+    in_double = False
+    i = 0
+    n = len(code_part)
+    while i < n:
+        ch = code_part[i]
+        if in_double:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == '"':
+                in_double = False
+        elif in_single:
+            if ch == "'":
+                if i + 1 < n and code_part[i + 1] == "'":
+                    i += 2
+                    continue
+                in_single = False
+        else:
+            if ch == '"':
+                in_double = True
+            elif ch == "'":
+                in_single = True
+            elif ch in "{[":
+                delta += 1
+            elif ch in "}]":
+                delta -= 1
+        i += 1
+    return delta
+
+
 def check_workflow_sha_pins(root: Path = ROOT) -> list[str]:
     """Check all `.github/**/*.{yml,yaml}` files for 40-char SHA-1 or 64-char SHA-256 `uses:` pins."""
     local_errors: list[str] = []
@@ -707,15 +744,29 @@ def check_workflow_sha_pins(root: Path = ROOT) -> list[str]:
         list(gh_dir.rglob("*.yml")) + list(gh_dir.rglob("*.yaml"))
     )
     for wf in workflow_files:
+        flow_depth = 0
+        block_indent: int | None = None
         for lineno, line in enumerate(wf.read_text(encoding="utf-8").splitlines(), start=1):
+            if block_indent is not None:
+                if not line.strip():
+                    continue
+                indent = len(line) - len(line.lstrip(" "))
+                if indent > block_indent:
+                    continue
+                block_indent = None
             if line.lstrip().startswith("#"):
+                continue
+            code_part = _strip_yaml_comment(line)
+            if flow_depth == 0 and _BLOCK_SCALAR_RE.search(code_part):
+                block_indent = len(line) - len(line.lstrip(" "))
                 continue
             raw_targets: list[str] = []
             m = USES_RE.match(line)
             if m:
                 raw_targets.append(m.group(1))
-            elif FLOW_STEP_RE.match(line):
+            if flow_depth > 0 or FLOW_STEP_RE.match(line):
                 raw_targets.extend(_extract_flow_uses(line))
+            flow_depth = max(0, flow_depth + _flow_depth_delta(code_part))
             for raw_target in raw_targets:
                 target = _unquote_matching(raw_target)
                 if target.startswith(("./", "docker://")):
