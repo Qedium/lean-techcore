@@ -606,5 +606,30 @@ class VerifySsotTests(unittest.TestCase):
             self.assertIn("actions/checkout@v4", errors[0])
 
 
+    def test_library_version_parity_passes_and_catches_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "lakefile.toml").write_text('name = "techcore"\nversion = "0.2.0"\n', encoding="utf-8")
+            (root / "formalization.yaml").write_text(
+                "status:\n  scope: >-\n    Formalized in v0.2.0: core modules.\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(ssot.check_library_version(root), [])
+
+            (root / "formalization.yaml").write_text(
+                "status:\n  scope: >-\n    Formalized in v0.1.0: stale scope.\n",
+                encoding="utf-8",
+            )
+            drift_errors = ssot.check_library_version(root)
+            self.assertEqual(len(drift_errors), 1)
+            self.assertIn("v0.1.0", drift_errors[0])
+            self.assertIn("0.2.0", drift_errors[0])
+
+            (root / "lakefile.toml").write_text('name = "techcore"\n', encoding="utf-8")
+            missing_errors = ssot.check_library_version(root)
+            self.assertEqual(len(missing_errors), 1)
+            self.assertIn("lakefile.toml", missing_errors[0])
+
+
 if __name__ == "__main__":
     unittest.main()
