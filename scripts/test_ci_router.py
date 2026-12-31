@@ -193,5 +193,13 @@ class CiRouterTests(unittest.TestCase):
         self.assertTrue(decision["lanes"]["scripts"])
 
 
+    def test_match_glob_single_star_does_not_cross_slash(self) -> None:
+        self.assertTrue(ci_router.match_glob("README.md", "*.md"))
+        self.assertFalse(ci_router.match_glob("docs/README.md", "*.md"))
+        self.assertTrue(ci_router.match_glob("docs/a.md", "docs/*.md"))
+        self.assertFalse(ci_router.match_glob("docs/a/b.md", "docs/*.md"))
+        self.assertTrue(ci_router.match_glob("docs/a/b.md", "docs/**/*.md"))
+
+
 if __name__ == "__main__":
     unittest.main()

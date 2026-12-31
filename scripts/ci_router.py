@@ -45,12 +45,9 @@ def match_glob(path: str, pattern: str) -> bool:
     if norm_pat.endswith("/**"):
         prefix = norm_pat[:-3]
         return norm_path == prefix or norm_path.startswith(prefix + "/")
-    if "**" in norm_pat:
-        # Handle arbitrary `**` segments via recursive segment matching.
-        path_parts = [p for p in norm_path.split("/") if p]
-        pat_parts = [p for p in norm_pat.split("/") if p]
-        return _match_segments(path_parts, pat_parts)
-    return fnmatch.fnmatchcase(norm_path, norm_pat)
+    path_parts = [p for p in norm_path.split("/") if p]
+    pat_parts = [p for p in norm_pat.split("/") if p]
+    return _match_segments(path_parts, pat_parts)
 
 
 def _match_segments(path_parts: list[str], pat_parts: list[str]) -> bool:
