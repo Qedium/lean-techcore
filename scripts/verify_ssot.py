@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import re
 import sys
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -463,6 +464,37 @@ def check_versions(version: str) -> None:
     for other in set(re.findall(r'lean:\s*"v(\d+\.\d+\.\d+)"', formalization)):
         if other != bare:
             fail(f"formalization.yaml advertises a second Lean version v{other}")
+
+    for err in check_library_version(ROOT):
+        fail(err)
+
+
+def check_library_version(root: Path = ROOT) -> list[str]:
+    """Verify `lakefile.toml` library version matches `formalization.yaml` status.scope."""
+    errors: list[str] = []
+    lakefile = root / "lakefile.toml"
+    formalization_path = root / "formalization.yaml"
+    try:
+        data = tomllib.loads(lakefile.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        return [f"failed to parse lakefile.toml: {exc}"]
+    lib_ver = data.get("version")
+    if not isinstance(lib_ver, str) or not re.fullmatch(r"\d+\.\d+\.\d+", lib_ver.strip()):
+        return [f'lakefile.toml must define a semver `version = "X.Y.Z"` (got {lib_ver!r})']
+    lib_ver = lib_ver.strip()
+    formalization = formalization_path.read_text(encoding="utf-8")
+    scope_versions = set(re.findall(r"Formalized in v(\d+\.\d+\.\d+):", formalization))
+    if not scope_versions:
+        errors.append(
+            f"formalization.yaml status.scope must state `Formalized in v{lib_ver}:` (lakefile.toml SSOT)"
+        )
+    else:
+        for found in sorted(scope_versions):
+            if found != lib_ver:
+                errors.append(
+                    f'formalization.yaml advertises `Formalized in v{found}:` but lakefile.toml is `version = "{lib_ver}"`'
+                )
+    return errors
 
 
 def module_name_from_path(path: Path) -> str:
