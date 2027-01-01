@@ -9,7 +9,7 @@ Zero third-party dependencies. Tracks:
 - Interpolated string literals (`s!"..."`, `m!"..."`, `f!"..."`, `<ident>!"..."`)
   with nested `{...}` expression mode-stack tracking so code inside `{...}` stays
   visible to static scanners while literal segments are blanked.
-- Raw string literals (`r#"..."#`, `r##"..."##`, ...).
+- Raw string literals (`r"..."`, `r#"..."#`, `r##"..."##`, ...).
 - Guillemet-quoted identifiers (`«...»`) so embedded `--`, `/-`, `"`, or `'`
   cannot toggle comment or string state.
 - Character literals (`'"'`, `'\\''`, `'\\\\'`, `'a'`, etc.) so `'"'` does
@@ -42,20 +42,20 @@ def _is_valid_unicode_scalar(code_point: int) -> bool:
     return code_point <= 0x10FFFF and not (0xD800 <= code_point <= 0xDFFF)
 
 
-def _match_raw_string_open(source: str, i: int) -> int:
-    """Return number of `#` delimiters if a Lean raw string starts at `i`, else 0."""
+def _match_raw_string_open(source: str, i: int) -> int | None:
+    """Return number of `#` delimiters if a Lean raw string starts at `i`, else None."""
     n = len(source)
     if source[i] != "r":
-        return 0
+        return None
     if i > 0 and _is_ident_char(source[i - 1]):
-        return 0
+        return None
     j = i + 1
     while j < n and source[j] == "#":
         j += 1
     hash_count = j - (i + 1)
-    if hash_count > 0 and j < n and source[j] == '"':
+    if j < n and source[j] == '"':
         return hash_count
-    return 0
+    return None
 
 
 def _match_char_literal(source: str, i: int) -> int:
@@ -197,9 +197,9 @@ def strip_lean_comments(source: str, *, blank_strings: bool = False) -> str:
             i = end + 1
             continue
 
-        # Raw string literal: r#"..."# / r##"..."##
+        # Raw string literal: r"..." / r#"..."# / r##"..."##
         hash_count = _match_raw_string_open(source, i)
-        if hash_count:
+        if hash_count is not None:
             opener_end = i + 1 + hash_count + 1
             out.append(source[i:opener_end])
             i = opener_end
