@@ -168,6 +168,52 @@ class LeanLexerCliTests(unittest.TestCase):
             (pathlib.Path(tmp) / "Benign.lean").write_text(benign, encoding="utf-8")
             self.assertEqual(lean_lexer.scan_forbidden_lean_files(tmp), [])
 
+    def test_match_raw_string_open_zero_hash_and_non_matches(self) -> None:
+        self.assertEqual(lean_lexer._match_raw_string_open('r""', 0), 0)
+        self.assertEqual(lean_lexer._match_raw_string_open('r"foo\\"', 0), 0)
+        self.assertEqual(lean_lexer._match_raw_string_open('r#"foo"#', 0), 1)
+        self.assertEqual(lean_lexer._match_raw_string_open('r##"foo"##', 0), 2)
+        # Identifier suffix must not match as raw string.
+        self.assertIsNone(lean_lexer._match_raw_string_open('bar"foo"', 2))
+        # Bare `r` and `r#foo` must return None.
+        self.assertIsNone(lean_lexer._match_raw_string_open("r", 0))
+        self.assertIsNone(lean_lexer._match_raw_string_open("r#foo", 0))
+
+    def test_zero_hash_raw_string_closing_and_forbidden_scan(self) -> None:
+        # Empty 0-hash raw string followed by code.
+        empty_src = 'def a := r""\naxiom evil : False\n'
+        empty_blanked = lean_lexer.strip_lean_comments(empty_src, blank_strings=True)
+        self.assertIn("axiom evil : False", empty_blanked)
+
+        # Backslash before closing quote does NOT escape in a 0-hash raw string.
+        bs_src = 'def a := r"foo\\"\naxiom evil : False\ntheorem t : True := by sorry\n'
+        bs_blanked = lean_lexer.strip_lean_comments(bs_src, blank_strings=True)
+        self.assertNotIn("foo", bs_blanked)
+        self.assertIn("axiom evil : False", bs_blanked)
+        self.assertIn("sorry", bs_blanked)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp) / "ZeroHashEscape.lean"
+            p.write_text(bs_src, encoding="utf-8")
+            findings = lean_lexer.scan_forbidden_lean_files(tmp)
+            self.assertTrue(any("sorry" in f for f in findings), msg=str(findings))
+            self.assertTrue(any("custom axiom" in f for f in findings), msg=str(findings))
+
+        # Inside 0-hash raw string is ignored, trailing code is preserved.
+        concat_src = 'def s := r"sorry\\" ++ "x"\n'
+        concat_blanked = lean_lexer.strip_lean_comments(concat_src, blank_strings=True)
+        self.assertNotIn("sorry", concat_blanked)
+        self.assertIn(' ++ "', concat_blanked)
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp) / "ZeroHashClean.lean"
+            p.write_text(concat_src, encoding="utf-8")
+            self.assertEqual(lean_lexer.scan_forbidden_lean_files(tmp), [])
+
+        # Identifier suffix `bar"..."` is treated as a normal double-quoted string (with escaping).
+        suffix_src = 'def b := bar"foo\\"sorry"\n'
+        suffix_blanked = lean_lexer.strip_lean_comments(suffix_src, blank_strings=True)
+        self.assertNotIn("sorry", suffix_blanked)
+
 
 if __name__ == "__main__":
     unittest.main()
