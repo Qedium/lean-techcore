@@ -1085,14 +1085,58 @@ where
         return idx :: rest
       throwError "tc_ring_nf: unexpected monomial {e}"
 
+/-- Check whether an expression contains `TCCommRing.zero` or `TCCommRing.one`. -/
+def hasTCZeroOne (e : Expr) : Bool :=
+  (e.find? fun s => s.isConstOf ``TCCommRing.zero || s.isConstOf ``TCCommRing.one).isSome
+
+/-- Rewrite `TCCommRing.zero`/`TCCommRing.one` at ring positions to `TCCommRing.ofInt 0`/`1`
+    so abstract `[TCCommRing α]` goals match `RExpr.eval` definitionally. -/
+def canonTCZeroOneAux (α inst : Expr) : Nat → Expr → MetaM (Expr × Expr)
+  | 0, e => return (e, ← mkEqRefl e)
+  | fuel + 1, e => do
+    let e ← instantiateMVars e
+    if e.isAppOfArity ``TCCommRing.zero 2 then
+      let rhs ← mkAppOptM ``TCCommRing.ofInt #[α, inst, toExpr (0 : Int)]
+      let pf ← mkEqSymm (← mkAppOptM ``TCCommRing.ofInt_zero #[α, inst])
+      return (rhs, pf)
+    if e.isAppOfArity ``TCCommRing.one 2 then
+      let rhs ← mkAppOptM ``TCCommRing.ofInt #[α, inst, toExpr (1 : Int)]
+      let pf ← mkEqSymm (← mkAppOptM ``TCCommRing.ofInt_one #[α, inst])
+      return (rhs, pf)
+    if e.isAppOfArity ``HAdd.hAdd 6 || e.isAppOfArity ``HSub.hSub 6 || e.isAppOfArity ``HMul.hMul 6 then
+      let a := e.getArg! 4
+      let b := e.getArg! 5
+      let (a', pa) ← canonTCZeroOneAux α inst fuel a
+      let (b', pb) ← canonTCZeroOneAux α inst fuel b
+      let fn := mkApp4 e.getAppFn (e.getArg! 0) (e.getArg! 1) (e.getArg! 2) (e.getArg! 3)
+      let pf ← mkCongr (← mkCongrArg fn pa) pb
+      return (mkApp2 fn a' b', pf)
+    if e.isAppOfArity ``Neg.neg 3 then
+      let a := e.getArg! 2
+      let (a', pa) ← canonTCZeroOneAux α inst fuel a
+      let fn := mkApp2 e.getAppFn (e.getArg! 0) (e.getArg! 1)
+      let pf ← mkCongrArg fn pa
+      return (mkApp fn a', pf)
+    if e.isAppOfArity ``HPow.hPow 6 then
+      let a := e.getArg! 4
+      let b := e.getArg! 5
+      let (a', pa) ← canonTCZeroOneAux α inst fuel a
+      let fn := mkApp4 e.getAppFn (e.getArg! 0) (e.getArg! 1) (e.getArg! 2) (e.getArg! 3)
+      let pf ← mkCongrFun (← mkCongrArg fn pa) b
+      return (mkApp2 fn a' b, pf)
+    return (e, ← mkEqRefl e)
+
 /-- Build a proof of `lhs = rhs` over a `TCCommRing` type `α` using reflective normalization. -/
 def proveRingEq (α : Expr) (lhs rhs : Expr) : MetaM Expr := do
   let instType := mkApp (mkConst ``TCCommRing) α
   let inst ← synthInstance instType
   let zeroExpr ← mkAppOptM ``TCCommRing.zero #[α, inst]
+  let needCanon := hasTCZeroOne lhs || hasTCZeroOne rhs
+  let (lhsC, pl) ← if needCanon then canonTCZeroOneAux α inst 512 lhs else pure (lhs, ← mkEqRefl lhs)
+  let (rhsC, pr) ← if needCanon then canonTCZeroOneAux α inst 512 rhs else pure (rhs, ← mkEqRefl rhs)
   let st ← IO.mkRef ({} : ReifyState)
-  let re1 ← reifyExpr α lhs st
-  let re2 ← reifyExpr α rhs st
+  let re1 ← reifyExpr α lhsC st
+  let re2 ← reifyExpr α rhsC st
   let s ← st.get
   let env ← buildEnvExpr α zeroExpr s.vars
   let norm1 := mkApp (mkConst ``RExpr.normalize) re1
@@ -1103,8 +1147,11 @@ def proveRingEq (α : Expr) (lhs rhs : Expr) : MetaM Expr := do
     unless n1 == n2 do
       throwError "tc_ring: expressions are not equal after normalization\n  lhs: {n1}\n  rhs: {n2}"
     mkEqRefl n1
-  let pf ← mkAppOptM ``RExpr.eq_of_normalize_eq #[α, inst, env, re1, re2, normEq]
-  return pf
+  let pfCore ← mkAppOptM ``RExpr.eq_of_normalize_eq #[α, inst, env, re1, re2, normEq]
+  if needCanon then
+    mkEqTrans pl (← mkEqTrans pfCore (← mkEqSymm pr))
+  else
+    return pfCore
 
 /-- Normalize a single ring expression `e : α`, returning `(e_nf, pf : e = e_nf)`. -/
 def proveRingNormalize (α : Expr) (e : Expr) : MetaM (Expr × Expr) := do
@@ -1121,6 +1168,27 @@ def proveRingNormalize (α : Expr) (e : Expr) : MetaM (Expr × Expr) := do
   let eNf ← polyToExpr α inst zeroExpr oneExpr s.vars poly
   let pf ← proveRingEq α e eNf
   return (eNf, pf)
+
+/-- Normalize a pair of ring expressions `lhs`, `rhs : α` under a shared variable table so
+    both sides receive the same canonical monomial order. -/
+def proveRingNormalizePair (α : Expr) (lhs rhs : Expr) : MetaM (Expr × Expr × Expr × Expr) := do
+  let instType := mkApp (mkConst ``TCCommRing) α
+  let inst ← synthInstance instType
+  let zeroExpr ← mkAppOptM ``TCCommRing.zero #[α, inst]
+  let oneExpr ← mkAppOptM ``TCCommRing.one #[α, inst]
+  let st ← IO.mkRef ({} : ReifyState)
+  let re1 ← reifyExpr α lhs st
+  let re2 ← reifyExpr α rhs st
+  let s ← st.get
+  let n1 ← withTransparency .all do reduce (mkApp (mkConst ``RExpr.normalize) re1)
+  let n2 ← withTransparency .all do reduce (mkApp (mkConst ``RExpr.normalize) re2)
+  let poly1 ← decodePolyAux 1024 n1
+  let poly2 ← decodePolyAux 1024 n2
+  let lhs' ← polyToExpr α inst zeroExpr oneExpr s.vars poly1
+  let rhs' ← polyToExpr α inst zeroExpr oneExpr s.vars poly2
+  let pl ← proveRingEq α lhs lhs'
+  let pr ← proveRingEq α rhs rhs'
+  return (lhs', pl, rhs', pr)
 
 /-- Preprocess symbolic powers like `x ^ (n + 1)` → `x ^ n * x` and `x ^ (n + k)` → `x ^ n * x ^ k`. -/
 def preprocessPowAtGoal : TacticM Unit := do
@@ -1195,8 +1263,7 @@ def normalizePropExpr (prop : Expr) : MetaM (Expr × Expr) := do
   let prop ← instantiateMVars prop
   -- Equality: `lhs = rhs`
   if let some (α, lhs, rhs) := prop.eq? then
-    let (lhs', pl) ← proveRingNormalize α lhs
-    let (rhs', pr) ← proveRingNormalize α rhs
+    let (lhs', pl, rhs', pr) ← proveRingNormalizePair α lhs rhs
     let prop' ← mkEq lhs' rhs'
     let eqPf ← mkCongr (← mkCongrArg (mkConst ``Eq [Level.succ Level.zero] |>.app α) pl) pr
     return (prop', eqPf)
@@ -1205,8 +1272,7 @@ def normalizePropExpr (prop : Expr) : MetaM (Expr × Expr) := do
     let α := prop.getArg! 0
     let lhs := prop.getArg! 2
     let rhs := prop.getArg! 3
-    let (lhs', pl) ← proveRingNormalize α lhs
-    let (rhs', pr) ← proveRingNormalize α rhs
+    let (lhs', pl, rhs', pr) ← proveRingNormalizePair α lhs rhs
     let fn := mkApp2 prop.getAppFn (prop.getArg! 0) (prop.getArg! 1)
     let prop' := mkApp2 fn lhs' rhs'
     let eqPf ← mkCongr (← mkCongrArg fn pl) pr
@@ -1240,5 +1306,186 @@ elab "tc_ring_nf" "at" h:ident : tactic => do
     let (type', eqPf) ← normalizePropExpr ldecl.type
     let res ← goal.replaceLocalDecl fvarId type' eqPf
     setGoals [res.mvarId]
+
+-- ============================================================================
+-- Part 7: Regression Test Suite
+-- ============================================================================
+
+namespace RingRegressions
+
+-- Multivariate higher-degree polynomial identities
+
+theorem cube_of_trinomial (a b c : Int) :
+    (a + b + c) ^ 3 =
+      a ^ 3 + b ^ 3 + c ^ 3 +
+      3 * a ^ 2 * b + 3 * a * b ^ 2 +
+      3 * b ^ 2 * c + 3 * b * c ^ 2 +
+      3 * c ^ 2 * a + 3 * c * a ^ 2 +
+      6 * a * b * c := by
+  tc_ring
+
+theorem brahmagupta_fibonacci_int (a b c d : Int) :
+    (a ^ 2 + b ^ 2) * (c ^ 2 + d ^ 2) =
+      (a * c - b * d) ^ 2 + (a * d + b * c) ^ 2 := by
+  tc_ring
+
+theorem brahmagupta_fibonacci_generic {α : Type} [TCCommRing α] (a b c d : α) :
+    (a ^ 2 + b ^ 2) * (c ^ 2 + d ^ 2) =
+      (a * c - b * d) ^ 2 + (a * d + b * c) ^ 2 := by
+  tc_ring
+
+theorem sophie_germain (a b : Int) :
+    a ^ 4 + 4 * b ^ 4 =
+      (a ^ 2 + 2 * b ^ 2 + 2 * a * b) * (a ^ 2 + 2 * b ^ 2 - 2 * a * b) := by
+  tc_ring
+
+theorem sum_of_cubes_q (a b : PureNSA.Q) :
+    a ^ 3 + b ^ 3 = (a + b) * (a ^ 2 - a * b + b ^ 2) := by
+  tc_ring
+
+theorem diff_of_cubes_r (a b : PureNSA.R) :
+    a ^ 3 - b ^ 3 = (a - b) * (a ^ 2 + a * b + b ^ 2) := by
+  tc_ring
+
+theorem gauss_three_cubes (a b c : Int) :
+    a ^ 3 + b ^ 3 + c ^ 3 - 3 * a * b * c =
+      (a + b + c) * (a ^ 2 + b ^ 2 + c ^ 2 - a * b - b * c - c * a) := by
+  tc_ring
+
+theorem vandermonde_3x3 (a b c : Int) :
+    (b - a) * (c - a) * (c - b) =
+      (b * c ^ 2 - c * b ^ 2) - (a * c ^ 2 - c * a ^ 2) + (a * b ^ 2 - b * a ^ 2) := by
+  tc_ring
+
+theorem lagrange_identity_3d_r (a₁ a₂ a₃ b₁ b₂ b₃ : PureNSA.R) :
+    (a₁ ^ 2 + a₂ ^ 2 + a₃ ^ 2) * (b₁ ^ 2 + b₂ ^ 2 + b₃ ^ 2) -
+      (a₁ * b₁ + a₂ * b₂ + a₃ * b₃) ^ 2 =
+      (a₁ * b₂ - a₂ * b₁) ^ 2 + (a₂ * b₃ - a₃ * b₂) ^ 2 + (a₃ * b₁ - a₁ * b₃) ^ 2 := by
+  tc_ring
+
+theorem binomial_degree_four_hyp (x y : PureNSA.Hyperreal) :
+    (x - y) ^ 4 =
+      x ^ 4 - 4 * x ^ 3 * y + 6 * x ^ 2 * y ^ 2 - 4 * x * y ^ 3 + y ^ 4 := by
+  tc_ring
+
+-- Negative coefficients, double negation, and cancellation to zero
+
+theorem double_neg_sub (a b c : Int) :
+    -(-a) - (b - c) = a - b + c := by
+  tc_ring
+
+theorem neg_pow_odd_even (a : Int) :
+    (-a) ^ 3 + (-a) ^ 2 + (-a) ^ 1 + (-a) ^ 0 = -(a ^ 3) + a ^ 2 - a + 1 := by
+  tc_ring
+
+theorem full_cancel_zero_q (a b : PureNSA.Q) :
+    (a + b) * (a - b) - a ^ 2 + b ^ 2 = 0 := by
+  tc_ring
+
+theorem neg_coeff_cancel_r (a b : PureNSA.R) :
+    (-3 * a + 5 * b) + (3 * a - 5 * b) = 0 := by
+  tc_ring
+
+theorem neg_distrib (a b c : Int) :
+    -(2 * a - 3 * b + 4 * c) = -2 * a + 3 * b - 4 * c := by
+  tc_ring
+
+-- Zero and identity elements
+
+theorem zero_one_identities_int (a : Int) :
+    (a * 1 + 0) * (1 - 0) + a * 0 - a ^ 0 + 1 = a := by
+  tc_ring
+
+theorem pow_zero_one_generic {α : Type} [TCCommRing α] (a : α) :
+    a ^ 0 * a ^ 1 + TCCommRing.zero = a * TCCommRing.one := by
+  tc_ring
+
+theorem zero_mul_poly (a b c : Int) :
+    ((a + b) ^ 3 - (a ^ 3 + 3 * a ^ 2 * b + 3 * a * b ^ 2 + b ^ 3)) * (c ^ 2 + 1) = 0 := by
+  tc_ring
+
+-- Symbolic exponents
+
+theorem sym_pow_succ_distrib (a b : Int) (n : Nat) :
+    (a ^ (n + 1) + b) * (a ^ (n + 1) - b) = a ^ n * a ^ n * a ^ 2 - b ^ 2 := by
+  tc_ring
+
+theorem sym_pow_add_comm_r (a b : PureNSA.R) (m n : Nat) :
+    a ^ (m + n) * b = b * a ^ m * a ^ n := by
+  tc_ring
+
+theorem sym_pow_hyperreal (a b : PureNSA.Hyperreal) (n : Nat) :
+    a ^ (n + 1) * b + b * a ^ n * a = 2 * a ^ n * a * b := by
+  tc_ring
+
+-- Nat semiring equalities
+
+theorem nat_square_sum (a b : Nat) :
+    (a + b) ^ 2 = a ^ 2 + 2 * a * b + b ^ 2 := by
+  tc_ring
+
+theorem nat_cube_sum (a b : Nat) :
+    (a + b) ^ 3 = a ^ 3 + 3 * a ^ 2 * b + 3 * a * b ^ 2 + b ^ 3 := by
+  tc_ring
+
+theorem nat_prod_distrib (a b c d : Nat) :
+    (a + b) * (c + d) = a * c + a * d + b * c + b * d := by
+  tc_ring
+
+theorem nat_zero_one (a : Nat) :
+    a * 1 + 0 + a ^ 0 = a + 1 := by
+  tc_ring
+
+-- Constant-denominator rational scaling over Q, R, Hyperreal
+
+theorem q_div_add (x y : PureNSA.Q) :
+    (x + y) / 2 = x / 2 + y / 2 := by
+  tc_ring
+
+theorem q_div_common_denom (x : PureNSA.Q) :
+    x / 2 + x / 3 - x / 6 = 2 * x / 3 := by
+  tc_ring
+
+theorem r_div_diff (x y : PureNSA.R) :
+    (x + y) / 2 - (x - y) / 2 = y := by
+  tc_ring
+
+theorem r_div_weighted (x : PureNSA.R) :
+    x / 2 + x / 3 + x / 6 = x := by
+  tc_ring
+
+theorem hyp_div_neg_coeff (x y : PureNSA.Hyperreal) :
+    (x - 2 * y) / 4 + (3 * x + 2 * y) / 4 = x := by
+  tc_ring
+
+-- tc_ring_nf and tc_ring_nf at h
+
+theorem ring_nf_closes_eq (a b : Int) :
+    (a + b) * (a - b) + b ^ 2 = a ^ 2 := by
+  tc_ring_nf
+
+theorem ring_nf_at_hyp_eq (a b : Int) (h : (a + b) ^ 2 - (a - b) ^ 2 = 4) :
+    4 * (a * b) = 4 := by
+  tc_ring_nf at h
+  tc_ring_nf
+  exact h
+
+theorem ring_nf_goal_le (a b : Int) (h : a ^ 2 + 2 * a * b + b ^ 2 ≤ 10) :
+    (a + b) ^ 2 ≤ 10 := by
+  tc_ring_nf at h
+  tc_ring_nf
+  exact h
+
+theorem ring_nf_neg_cancel_lt (a b : Int) (h : (a - b) ^ 2 - (a ^ 2 + b ^ 2) < 0) :
+    -(2 * a * b) < 0 := by
+  tc_ring_nf at h
+  tc_ring_nf
+  exact h
+
+theorem ring_nf_sym_pow (x y : Int) (n : Nat) :
+    x ^ (n + 1) * y + y * x ^ n * x = 2 * x * x ^ n * y := by
+  tc_ring_nf
+
+end RingRegressions
 
 end TechCore.Tactic

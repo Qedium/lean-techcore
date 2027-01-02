@@ -447,6 +447,20 @@ def parseHyp (α inst : Expr) (ty pf : Expr) (vars : IO.Ref (Array Expr)) :
         let b := inner.getArg! 3
         let hle ← mkAppOptM ``TCLinearOrderedRing.le_of_not_lt #[α, inst, a, b, pf]
         return #[← mkSubPf b a false hle]
+    if inner.isAppOfArity ``GE.ge 4 then
+      let tyA := inner.getArg! 0
+      if ← isDefEq tyA α then
+        let a := inner.getArg! 2
+        let b := inner.getArg! 3
+        let hlt ← mkAppOptM ``TCLinearOrderedRing.lt_of_not_le #[α, inst, b, a, pf]
+        return #[← mkSubPf a b true hlt]
+    if inner.isAppOfArity ``GT.gt 4 then
+      let tyA := inner.getArg! 0
+      if ← isDefEq tyA α then
+        let a := inner.getArg! 2
+        let b := inner.getArg! 3
+        let hle ← mkAppOptM ``TCLinearOrderedRing.le_of_not_lt #[α, inst, b, a, pf]
+        return #[← mkSubPf a b false hle]
   return #[]
 
 /-- Prove `0 < ofInt z` for a concrete positive `z : Int`. -/
@@ -550,6 +564,20 @@ def solveFalseWithFM (α : Expr) : MetaM Expr := do
     let cPos ← proveOfIntPos α inst cInt
     mkAppOptM ``TCLinearOrderedRing.contra_of_nonpos_of_pos #[α, inst, cExpr, cLeZero, cPos]
 
+/-- Extract a `TCLinearOrderedRing` carrier type from a comparison, equality, or negated comparison. -/
+def orderTypeOfProp? (ty : Expr) : MetaM (Option Expr) := do
+  let ty ← instantiateMVars ty
+  let ty ← if ty.isAppOfArity ``Not 1 then instantiateMVars (ty.getArg! 0) else pure ty
+  if ty.isAppOfArity ``LE.le 4 || ty.isAppOfArity ``LT.lt 4 ||
+     ty.isAppOfArity ``GE.ge 4 || ty.isAppOfArity ``GT.gt 4 then
+    let α := ty.getArg! 0
+    if (← synthInstance? (mkApp (mkConst ``TCLinearOrderedRing) α)).isSome then
+      return some α
+  if let some (α, _, _) := ty.eq? then
+    if (← synthInstance? (mkApp (mkConst ``TCLinearOrderedRing) α)).isSome then
+      return some α
+  return none
+
 /-- Determine the ordered ring type `α` from a goal or local context. -/
 def inferOrderType (target : Expr) : MetaM (Option Expr) := do
   let target ← instantiateMVars target
@@ -558,16 +586,12 @@ def inferOrderType (target : Expr) : MetaM (Option Expr) := do
     return some (target.getArg! 0)
   if let some (α, _, _) := target.eq? then
     return some α
-  -- Fall back to checking local hypotheses
+  -- Fall back to checking local hypotheses (including equalities and negated inequalities)
   let lctx ← getLCtx
   for decl in lctx do
     if decl.isImplementationDetail then continue
-    let ty ← instantiateMVars decl.type
-    if ty.isAppOfArity ``LE.le 4 || ty.isAppOfArity ``LT.lt 4 ||
-       ty.isAppOfArity ``GE.ge 4 || ty.isAppOfArity ``GT.gt 4 then
-      let α := ty.getArg! 0
-      if (← synthInstance? (mkApp (mkConst ``TCLinearOrderedRing) α)).isSome then
-        return some α
+    if let some α ← orderTypeOfProp? decl.type then
+      return some α
   return none
 
 /-- Zero-Mathlib Fourier-Motzkin linear inequality solver tactic for `Int`,
@@ -610,5 +634,173 @@ elab "tc_linarith" : tactic => do
         gFalse.assign pf
       setGoals []
     | _ => throwError "tc_linarith: failed to apply byContradiction"
+
+-- ============================================================================
+-- Part 4: Regression Test Suite
+-- ============================================================================
+
+namespace LinarithRegressions
+
+-- Multi-variable, multi-constraint systems over Int
+
+theorem int_three_var_trans (x y z : Int) (h1 : x ≤ y) (h2 : y ≤ z) (h3 : z < x) : False := by
+  tc_linarith
+
+theorem int_weighted_combination (x y z : Int)
+    (h1 : 2 * x + y - z ≤ 3) (h2 : -x + 2 * y + z ≤ 4) (h3 : -x - 3 * y ≤ -8) : False := by
+  tc_linarith
+
+theorem int_four_var_chain (w x y z : Int)
+    (h1 : x - w ≤ 1) (h2 : y - x ≤ 2) (h3 : z - y ≤ 3) (h4 : w - z ≤ -7) : False := by
+  tc_linarith
+
+theorem int_neg_coeffs_sub (x y z : Int)
+    (h1 : 3 - 2 * x ≤ 1) (h2 : 2 * x - 3 * y ≤ 0) (h3 : 3 * y - 2 * z ≤ 0) :
+    1 ≤ z := by
+  tc_linarith
+
+theorem int_mul_right_const (x y : Int)
+    (h1 : x * 2 + y * 3 ≤ 12) (h2 : x * (-2) + y * 1 ≤ 0) :
+    y ≤ 3 := by
+  tc_linarith
+
+theorem int_fractional_fm_weights (x y : Int)
+    (h1 : 3 * x + 2 * y ≤ 6) (h2 : 2 * x + 5 * y ≤ 10) (h3 : -x - y ≤ -3) : False := by
+  tc_linarith
+
+-- Strict vs non-strict inequalities and mixed bounds
+
+theorem int_strict_plus_nonstrict (x y z w : Int)
+    (h1 : x ≤ y) (h2 : y < z) (h3 : z ≤ w) : x < w := by
+  tc_linarith
+
+theorem int_strict_contradiction_eq (x y : Int) (h1 : x < y) (h2 : x = y) : False := by
+  tc_linarith
+
+theorem int_strict_goal_from_bounds (x y : Int) (h1 : 2 * x < 6) (h2 : y ≤ x) : y < 3 := by
+  tc_linarith
+
+theorem int_ge_gt_hyps (x y z : Int) (h1 : x ≥ 2) (h2 : y > x) (h3 : z ≥ y + 1) : z > 3 := by
+  tc_linarith
+
+theorem int_ge_goal (x y : Int) (h1 : x ≥ 5) (h2 : y ≤ 2) : x - y ≥ 3 := by
+  tc_linarith
+
+theorem int_gt_goal (x y : Int) (h1 : x ≥ 5) (h2 : y ≤ 2) : x - y > 2 := by
+  tc_linarith
+
+-- Equality constraints and equality goals
+
+theorem int_eq_goal_x (x y : Int) (h1 : x + y = 5) (h2 : x - y = 1) : x = 3 := by
+  tc_linarith
+
+theorem int_eq_goal_y (x y : Int) (h1 : x + y = 5) (h2 : x - y = 1) : y = 2 := by
+  tc_linarith
+
+theorem int_eq_goal_three_vars (x y z : Int)
+    (h1 : x + y + z = 6) (h2 : x - y = 0) (h3 : y - z = 0) : x = 2 := by
+  tc_linarith
+
+theorem int_eq_zero_const_contra (x : Int) (h : x + 1 = x) : False := by
+  tc_linarith
+
+-- Negated hypotheses
+
+theorem int_not_le_hyp (x : Int) (h1 : ¬ (x ≤ 5)) (h2 : x ≤ 3) : False := by
+  tc_linarith
+
+theorem int_not_lt_hyp (x : Int) (h1 : ¬ (x < 5)) (h2 : x < 5) : False := by
+  tc_linarith
+
+theorem int_not_ge_hyp (x : Int) (h1 : ¬ (x ≥ 3)) (h2 : 5 ≤ x) : False := by
+  tc_linarith
+
+theorem int_not_gt_hyp (x : Int) (h1 : ¬ (x > 5)) (h2 : 6 ≤ x) : False := by
+  tc_linarith
+
+theorem int_not_le_goal_chain (x y z : Int) (h1 : ¬ (x ≤ y)) (h2 : ¬ (y ≤ z)) : z < x := by
+  tc_linarith
+
+-- Constant and negation edge cases
+
+theorem int_neg_mul_var (x y : Int) (h1 : (-2) * x + y ≤ 1) (h2 : 2 * x - y ≤ -2) : False := by
+  tc_linarith
+
+theorem int_double_neg_var (x : Int) (h1 : -(-x) ≤ 3) (h2 : 4 ≤ x) : False := by
+  tc_linarith
+
+theorem int_const_contra_strict (h : (5 : Int) < 3) : False := by
+  tc_linarith
+
+theorem int_const_contra_non_strict (h : (5 : Int) ≤ 3) : False := by
+  tc_linarith
+
+theorem int_trivial_le_const : (3 : Int) ≤ 5 := by
+  tc_linarith
+
+-- PureNSA.Q (rationals)
+
+theorem q_multi_constraint (x y : PureNSA.Q)
+    (h1 : 2 * x + 3 * y ≤ 7) (h2 : -x + y ≤ 1) (h3 : -x - 4 * y ≤ -9) : False := by
+  tc_linarith
+
+theorem q_strict_non_strict (x y z : PureNSA.Q)
+    (h1 : x < y) (h2 : 2 * y ≤ 3 * z) (h3 : 3 * z ≤ 2 * x) : False := by
+  tc_linarith
+
+theorem q_eq_from_squeeze (x y : PureNSA.Q)
+    (h1 : x + y = 4) (h2 : 2 * x - y = 2) : x = 2 := by
+  tc_linarith
+
+theorem q_fractional_fm (x y : PureNSA.Q)
+    (h1 : 3 * x + 2 * y ≤ 6) (h2 : 2 * x + 5 * y ≤ 10) (h3 : -x - y ≤ -3) : False := by
+  tc_linarith
+
+theorem q_not_le_not_lt (x y : PureNSA.Q)
+    (h1 : ¬ (x ≤ y)) : y < x := by
+  tc_linarith
+
+-- PureNSA.R (reals)
+
+theorem r_three_var_weighted (x y z : PureNSA.R)
+    (h1 : 2 * x - y + z ≤ 5) (h2 : x + 2 * y - z ≤ 4) (h3 : -3 * x - y ≤ -10) : False := by
+  tc_linarith
+
+theorem r_strict_goal (x y z : PureNSA.R)
+    (h1 : x < y + 1) (h2 : y ≤ z - 2) (h3 : z < 10) : x < 9 := by
+  tc_linarith
+
+theorem r_eq_goal (x y : PureNSA.R)
+    (h1 : x + 2 * y = 5) (h2 : x - y = 2) : x = 3 := by
+  tc_linarith
+
+theorem r_not_le_contra (a b : PureNSA.R) (h1 : ¬ (a ≤ b)) (h2 : a - b ≤ 0) : False := by
+  tc_linarith
+
+theorem r_sub_neg_coeffs (x y : PureNSA.R)
+    (h1 : -(x - y) < 0) (h2 : x - 2 * y ≤ 0) : 0 < y := by
+  tc_linarith
+
+-- Generic TCLinearOrderedRing
+
+theorem generic_trans {α : Type} [TCLinearOrderedRing α] (x y z : α)
+    (h1 : x ≤ y) (h2 : y < z) : x < z := by
+  tc_linarith
+
+theorem generic_weighted {α : Type} [TCLinearOrderedRing α] (x y : α)
+    (h1 : TCCommRing.ofInt 2 * x + y ≤ TCCommRing.ofInt 5)
+    (h2 : x - y ≤ TCCommRing.ofInt 1) :
+    TCCommRing.ofInt 3 * x ≤ TCCommRing.ofInt 6 := by
+  tc_linarith
+
+theorem generic_eq_goal {α : Type} [TCLinearOrderedRing α] (x y : α)
+    (h1 : x ≤ y) (h2 : y ≤ x) : x = y := by
+  tc_linarith
+
+theorem generic_zero_one_contra {α : Type} [TCLinearOrderedRing α]
+    (h : (TCCommRing.one : α) ≤ TCCommRing.zero) : False := by
+  tc_linarith
+
+end LinarithRegressions
 
 end TechCore.Tactic
