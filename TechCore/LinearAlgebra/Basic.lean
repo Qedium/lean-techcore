@@ -63,6 +63,73 @@ theorem smul_zero (a : K) :
   apply add_left_cancel (K := K) (x := TCVectorSpace.smul a (TCVectorSpace.zero K (V := V)))
   rw [← TCVectorSpace.smul_add, TCVectorSpace.zero_add, add_zero (K := K)]
 
+theorem add_right_cancel {x y z : V}
+    (h : TCVectorSpace.add K x z = TCVectorSpace.add K y z) : x = y := by
+  apply add_left_cancel (K := K) (x := z)
+  rwa [TCVectorSpace.add_comm z x, TCVectorSpace.add_comm z y]
+
+theorem vs_neg_eq_of_add_eq_zero {x y : V}
+    (h : TCVectorSpace.add K x y = TCVectorSpace.zero K (V := V)) :
+    y = TCVectorSpace.neg K x := by
+  apply add_left_cancel (K := K) (x := x)
+  rw [h, add_right_neg (K := K)]
+
+theorem neg_zero :
+    TCVectorSpace.neg K (TCVectorSpace.zero K (V := V)) = TCVectorSpace.zero K (V := V) := by
+  symm
+  exact vs_neg_eq_of_add_eq_zero (K := K) (TCVectorSpace.zero_add (K := K) _)
+
+theorem neg_neg (x : V) :
+    TCVectorSpace.neg K (TCVectorSpace.neg K x) = x :=
+  (vs_neg_eq_of_add_eq_zero (K := K) (TCVectorSpace.add_left_neg (K := K) x)).symm
+
+theorem neg_add (x y : V) :
+    TCVectorSpace.neg K (TCVectorSpace.add K x y) =
+    TCVectorSpace.add K (TCVectorSpace.neg K x) (TCVectorSpace.neg K y) := by
+  symm
+  apply vs_neg_eq_of_add_eq_zero (K := K)
+  calc
+    TCVectorSpace.add K (TCVectorSpace.add K x y)
+        (TCVectorSpace.add K (TCVectorSpace.neg K x) (TCVectorSpace.neg K y))
+      = TCVectorSpace.add K x
+          (TCVectorSpace.add K y
+            (TCVectorSpace.add K (TCVectorSpace.neg K x) (TCVectorSpace.neg K y))) :=
+        TCVectorSpace.add_assoc _ _ _
+    _ = TCVectorSpace.add K x
+          (TCVectorSpace.add K (TCVectorSpace.add K y (TCVectorSpace.neg K x))
+            (TCVectorSpace.neg K y)) := by rw [← TCVectorSpace.add_assoc y]
+    _ = TCVectorSpace.add K x
+          (TCVectorSpace.add K (TCVectorSpace.add K (TCVectorSpace.neg K x) y)
+            (TCVectorSpace.neg K y)) := by rw [TCVectorSpace.add_comm y (TCVectorSpace.neg K x)]
+    _ = TCVectorSpace.add K x
+          (TCVectorSpace.add K (TCVectorSpace.neg K x)
+            (TCVectorSpace.add K y (TCVectorSpace.neg K y))) := by
+        rw [TCVectorSpace.add_assoc (TCVectorSpace.neg K x)]
+    _ = TCVectorSpace.add K x
+          (TCVectorSpace.add K (TCVectorSpace.neg K x) (TCVectorSpace.zero K (V := V))) := by
+        rw [add_right_neg (K := K)]
+    _ = TCVectorSpace.add K x (TCVectorSpace.neg K x) := by rw [add_zero (K := K)]
+    _ = TCVectorSpace.zero K (V := V) := add_right_neg (K := K) x
+
+theorem smul_neg (a : K) (x : V) :
+    TCVectorSpace.smul a (TCVectorSpace.neg K x) =
+    TCVectorSpace.neg K (TCVectorSpace.smul a x) := by
+  apply vs_neg_eq_of_add_eq_zero (K := K)
+  rw [← TCVectorSpace.smul_add, add_right_neg (K := K), smul_zero (K := K)]
+
+theorem neg_smul (a : K) (x : V) :
+    TCVectorSpace.smul (-a) x = TCVectorSpace.neg K (TCVectorSpace.smul a x) := by
+  apply vs_neg_eq_of_add_eq_zero (K := K)
+  rw [← TCVectorSpace.add_smul, Algebra.add_right_neg, zero_smul (K := K)]
+
+theorem add_neg_cancel_right (x y : V) :
+    TCVectorSpace.add K (TCVectorSpace.add K x y) (TCVectorSpace.neg K y) = x := by
+  rw [TCVectorSpace.add_assoc, add_right_neg (K := K), add_zero (K := K)]
+
+theorem neg_add_cancel_left (x y : V) :
+    TCVectorSpace.add K (TCVectorSpace.neg K x) (TCVectorSpace.add K x y) = y := by
+  rw [← TCVectorSpace.add_assoc, TCVectorSpace.add_left_neg, TCVectorSpace.zero_add]
+
 end VectorSpaceTheorems
 
 structure Subspace (K : Type u) (V : Type v) [TCField K] [TCVectorSpace K V] where
@@ -111,6 +178,43 @@ def kerSubspace (f : LinearMap K V W) : Subspace K V where
   smul_mem := fun a {x} hx => by
     change f.toFun (TCVectorSpace.smul a x) = TCVectorSpace.zero K (V := W)
     rw [f.map_smul, hx, smul_zero (K := K)]
+
+@[ext]
+theorem ext {f g : LinearMap K V W} (h : ∀ x : V, f.toFun x = g.toFun x) : f = g := by
+  cases f; cases g
+  simp only [LinearMap.mk.injEq]
+  funext x
+  exact h x
+
+theorem map_neg (f : LinearMap K V W) (x : V) :
+    f.toFun (TCVectorSpace.neg K x) = TCVectorSpace.neg K (f.toFun x) := by
+  apply vs_neg_eq_of_add_eq_zero (K := K)
+  rw [← f.map_add, add_right_neg (K := K), f.map_zero]
+
+theorem id_comp (f : LinearMap K V W) : comp (id K W) f = f := rfl
+
+theorem comp_id (f : LinearMap K W U) : comp f (id K W) = f := rfl
+
+theorem comp_assoc {Z : Type w} [TCVectorSpace K Z]
+    (h : LinearMap K U Z) (g : LinearMap K W U) (f : LinearMap K V W) :
+    comp (comp h g) f = comp h (comp g f) := rfl
+
+theorem injective_iff_ker_trivial (f : LinearMap K V W) :
+    (∀ x y : V, f.toFun x = f.toFun y → x = y) ↔
+      (∀ x : V, f.ker x → x = TCVectorSpace.zero K (V := V)) := by
+  constructor
+  · intro hinj x hx
+    exact hinj x (TCVectorSpace.zero K (V := V)) (by rw [hx, f.map_zero])
+  · intro hker x y hxy
+    have hdiff : f.ker (TCVectorSpace.add K x (TCVectorSpace.neg K y)) := by
+      change f.toFun (TCVectorSpace.add K x (TCVectorSpace.neg K y)) =
+        TCVectorSpace.zero K (V := W)
+      rw [f.map_add, f.map_neg, hxy, add_right_neg (K := K)]
+    have hzero := hker _ hdiff
+    have hadd := congrArg (fun t => TCVectorSpace.add K t y) hzero
+    simp only [TCVectorSpace.add_assoc, TCVectorSpace.add_left_neg,
+      add_zero (K := K), TCVectorSpace.zero_add] at hadd
+    exact hadd
 
 end LinearMap
 
@@ -263,6 +367,106 @@ private theorem det_mul_aux (a b c d e f g h : R) :
 theorem det_mul (A B : Mat2 R) : det (mul A B) = det A * det B :=
   det_mul_aux A.a11 A.a12 A.a21 A.a22 B.a11 B.a12 B.a21 B.a22
 
+theorem add_comm (A B : Mat2 R) : add A B = add B A := by
+  ext <;> simp [add, TCRing.add_comm]
+
+theorem add_assoc (A B C : Mat2 R) : add (add A B) C = add A (add B C) := by
+  ext <;> simp [add, TCRing.add_assoc]
+
+theorem zero_add (A : Mat2 R) : add zero A = A := by
+  ext <;> simp [add, zero, TCRing.zero_add]
+
+theorem add_zero (A : Mat2 R) : add A zero = A := by
+  ext <;> simp [add, zero, TCRing.add_zero]
+
+omit [TCCommRing R] in
+theorem transpose_transpose (A : Mat2 R) : transpose (transpose A) = A := rfl
+
+theorem transpose_id : transpose (id (R := R)) = id := rfl
+
+theorem transpose_zero : transpose (zero (R := R)) = zero := rfl
+
+theorem transpose_add (A B : Mat2 R) : transpose (add A B) = add (transpose A) (transpose B) :=
+  rfl
+
+theorem transpose_smul (c : R) (A : Mat2 R) : transpose (smul c A) = smul c (transpose A) := rfl
+
+theorem transpose_mul (A B : Mat2 R) : transpose (mul A B) = mul (transpose B) (transpose A) := by
+  ext <;> simp [transpose, mul, TCCommRing.mul_comm]
+
+theorem mul_zero (A : Mat2 R) : mul A zero = zero := by
+  ext <;> simp [mul, zero, Algebra.mul_zero, TCRing.add_zero]
+
+theorem zero_mul (A : Mat2 R) : mul zero A = zero := by
+  ext <;> simp [mul, zero, Algebra.zero_mul, TCRing.add_zero]
+
+theorem left_distrib (A B C : Mat2 R) : mul A (add B C) = add (mul A B) (mul A C) := by
+  ext <;> simp [mul, add, TCRing.left_distrib, add4_swap]
+
+theorem right_distrib (A B C : Mat2 R) : mul (add A B) C = add (mul A C) (mul B C) := by
+  ext <;> simp [mul, add, TCRing.right_distrib, add4_swap]
+
+theorem mul_assoc (A B C : Mat2 R) : mul (mul A B) C = mul A (mul B C) := by
+  ext <;> simp [mul, TCRing.left_distrib, TCRing.right_distrib, TCRing.mul_assoc, add4_swap]
+
+theorem smul_zero (c : R) : smul c (zero (R := R)) = zero := by
+  ext <;> simp [smul, zero, Algebra.mul_zero]
+
+theorem zero_smul (A : Mat2 R) : smul 0 A = zero := by
+  ext <;> simp [smul, zero, Algebra.zero_mul]
+
+theorem one_smul (A : Mat2 R) : smul 1 A = A := by
+  ext <;> simp [smul, TCRing.one_mul]
+
+theorem mul_smul (a b : R) (A : Mat2 R) : smul (a * b) A = smul a (smul b A) := by
+  ext <;> simp [smul, TCRing.mul_assoc]
+
+theorem smul_add (c : R) (A B : Mat2 R) : smul c (add A B) = add (smul c A) (smul c B) := by
+  ext <;> simp [smul, add, TCRing.left_distrib]
+
+theorem add_smul (a b : R) (A : Mat2 R) : smul (a + b) A = add (smul a A) (smul b A) := by
+  ext <;> simp [smul, add, TCRing.right_distrib]
+
+theorem smul_mul_left (c : R) (A B : Mat2 R) : mul (smul c A) B = smul c (mul A B) := by
+  ext <;> simp [mul, smul, TCRing.left_distrib, TCRing.mul_assoc]
+
+theorem smul_mul_right (c : R) (A B : Mat2 R) : mul A (smul c B) = smul c (mul A B) := by
+  ext <;> simp [mul, smul, TCRing.left_distrib, mul_left_comm']
+
+theorem trace_zero : trace (zero (R := R)) = 0 := by
+  simp [trace, zero, TCRing.add_zero]
+
+theorem trace_id : trace (id (R := R)) = 1 + 1 := rfl
+
+theorem trace_smul (c : R) (A : Mat2 R) : trace (smul c A) = c * trace A := by
+  simp [trace, smul, TCRing.left_distrib]
+
+theorem trace_mul_comm (A B : Mat2 R) : trace (mul A B) = trace (mul B A) := by
+  simp only [trace, mul]
+  rw [TCCommRing.mul_comm A.a11 B.a11, TCCommRing.mul_comm A.a12 B.a21,
+      TCCommRing.mul_comm A.a21 B.a12, TCCommRing.mul_comm A.a22 B.a22]
+  exact add4_swap _ _ _ _
+
+theorem det_zero : det (zero (R := R)) = 0 := by
+  simp [det, zero, Algebra.zero_mul, neg_zero_eq, TCRing.add_zero]
+
+theorem det_smul (c : R) (A : Mat2 R) : det (smul c A) = (c * c) * det A := by
+  simp only [det, smul]
+  rw [mul4_swap c A.a11 c A.a22, mul4_swap c A.a12 c A.a21,
+      TCRing.left_distrib, mul_neg]
+
+theorem adjugate_id : adjugate (id (R := R)) = id := by
+  ext <;> simp [adjugate, id, neg_zero_eq]
+
+theorem adjugate_zero : adjugate (zero (R := R)) = zero := by
+  ext <;> simp [adjugate, zero, neg_zero_eq]
+
+theorem adjugate_transpose (A : Mat2 R) : adjugate (transpose A) = transpose (adjugate A) := rfl
+
+theorem det_adjugate (A : Mat2 R) : det (adjugate A) = det A := by
+  simp only [det, adjugate, neg_mul, mul_neg, neg_neg',
+             TCCommRing.mul_comm A.a22 A.a11]
+
 end RingOps
 
 section FieldOps
@@ -276,18 +480,122 @@ theorem mul_inv_of_det_ne_zero {A : Mat2 K} (hdet : det A ≠ 0) :
   have hsmul : mul A (smul (det A)⁻¹ (adjugate A)) = smul (det A)⁻¹ (mul A (adjugate A)) := by
     ext <;> simp only [mul, smul, TCRing.left_distrib, mul_left_comm']
   rw [inv, hsmul, mul_adjugate]
-  ext <;> simp [smul, id, ← TCRing.mul_assoc, inv_mul_cancel hdet, TCRing.one_mul, mul_zero]
+  ext <;> simp [smul, id, ← TCRing.mul_assoc, inv_mul_cancel hdet, TCRing.one_mul]
 
 theorem inv_mul_of_det_ne_zero {A : Mat2 K} (hdet : det A ≠ 0) :
     mul (inv A) A = id := by
   have hsmul : mul (smul (det A)⁻¹ (adjugate A)) A = smul (det A)⁻¹ (mul (adjugate A) A) := by
     ext <;> simp only [mul, smul, TCRing.left_distrib, TCRing.mul_assoc]
   rw [inv, hsmul, adjugate_mul]
-  ext <;> simp [smul, id, ← TCRing.mul_assoc, inv_mul_cancel hdet, TCRing.one_mul, mul_zero]
+  ext <;> simp [smul, id, ← TCRing.mul_assoc, inv_mul_cancel hdet, TCRing.one_mul]
 
 end FieldOps
 
 end Mat2
+
+-- ============================================================================
+-- 2D Vectors (`Vec2`), Dot Product, and Matrix-Vector Action over TCCommRing
+-- ============================================================================
+
+structure Vec2 (R : Type u) where
+  x : R
+  y : R
+
+namespace Vec2
+
+@[ext]
+theorem ext {R : Type u} {u v : Vec2 R} (hx : u.x = v.x) (hy : u.y = v.y) : u = v := by
+  cases u; cases v; simp_all
+
+section RingOps
+
+variable {R : Type u} [TCCommRing R]
+
+def zero : Vec2 R := ⟨0, 0⟩
+def add (u v : Vec2 R) : Vec2 R := ⟨u.x + v.x, u.y + v.y⟩
+def neg (u : Vec2 R) : Vec2 R := ⟨-u.x, -u.y⟩
+def smul (c : R) (u : Vec2 R) : Vec2 R := ⟨c * u.x, c * u.y⟩
+def dot (u v : Vec2 R) : R := u.x * v.x + u.y * v.y
+def mulVec (A : Mat2 R) (v : Vec2 R) : Vec2 R :=
+  ⟨A.a11 * v.x + A.a12 * v.y, A.a21 * v.x + A.a22 * v.y⟩
+
+private theorem add4_swap2 (a b c d : R) : (a + b) + (c + d) = (a + c) + (b + d) := by
+  rw [TCRing.add_assoc, ← TCRing.add_assoc b c d, TCRing.add_comm b c,
+      TCRing.add_assoc c b d, ← TCRing.add_assoc]
+
+private theorem mul_left_comm2 (a b c : R) : a * (b * c) = b * (a * c) := by
+  rw [← TCRing.mul_assoc, TCCommRing.mul_comm a b, TCRing.mul_assoc]
+
+theorem add_comm (u v : Vec2 R) : add u v = add v u := by
+  ext <;> simp [add, TCRing.add_comm]
+
+theorem add_assoc (u v w : Vec2 R) : add (add u v) w = add u (add v w) := by
+  ext <;> simp [add, TCRing.add_assoc]
+
+theorem zero_add (u : Vec2 R) : add zero u = u := by
+  ext <;> simp [add, zero, TCRing.zero_add]
+
+theorem add_zero (u : Vec2 R) : add u zero = u := by
+  ext <;> simp [add, zero, TCRing.add_zero]
+
+theorem add_left_neg (u : Vec2 R) : add (neg u) u = zero := by
+  ext <;> simp [add, neg, zero, TCRing.add_left_neg]
+
+theorem add_right_neg (u : Vec2 R) : add u (neg u) = zero := by
+  ext <;> simp [add, neg, zero, Algebra.add_right_neg]
+
+theorem dot_comm (u v : Vec2 R) : dot u v = dot v u := by
+  simp [dot, TCCommRing.mul_comm]
+
+theorem dot_zero_left (v : Vec2 R) : dot zero v = 0 := by
+  simp [dot, zero, Algebra.zero_mul, TCRing.add_zero]
+
+theorem dot_zero_right (u : Vec2 R) : dot u zero = 0 := by
+  simp [dot, zero, Algebra.mul_zero, TCRing.add_zero]
+
+theorem dot_add_left (u v w : Vec2 R) : dot (add u v) w = dot u w + dot v w := by
+  simp [dot, add, TCRing.right_distrib, add4_swap2]
+
+theorem dot_add_right (u v w : Vec2 R) : dot u (add v w) = dot u v + dot u w := by
+  simp [dot, add, TCRing.left_distrib, add4_swap2]
+
+theorem dot_smul_left (c : R) (u v : Vec2 R) : dot (smul c u) v = c * dot u v := by
+  simp [dot, smul, TCRing.left_distrib, TCRing.mul_assoc]
+
+theorem dot_smul_right (c : R) (u v : Vec2 R) : dot u (smul c v) = c * dot u v := by
+  simp [dot, smul, TCRing.left_distrib, mul_left_comm2]
+
+theorem mulVec_id (v : Vec2 R) : mulVec Mat2.id v = v := by
+  ext <;> simp [mulVec, Mat2.id, TCRing.one_mul, Algebra.zero_mul,
+                TCRing.add_zero, TCRing.zero_add]
+
+theorem mulVec_zero (A : Mat2 R) : mulVec A zero = zero := by
+  ext <;> simp [mulVec, zero, Algebra.mul_zero, TCRing.add_zero]
+
+theorem mulVec_add (A : Mat2 R) (u v : Vec2 R) :
+    mulVec A (add u v) = add (mulVec A u) (mulVec A v) := by
+  ext <;> simp [mulVec, add, TCRing.left_distrib, add4_swap2]
+
+theorem mulVec_smul (A : Mat2 R) (c : R) (v : Vec2 R) :
+    mulVec A (smul c v) = smul c (mulVec A v) := by
+  ext <;> simp [mulVec, smul, TCRing.left_distrib, mul_left_comm2]
+
+theorem mulVec_mul (A B : Mat2 R) (v : Vec2 R) :
+    mulVec (Mat2.mul A B) v = mulVec A (mulVec B v) := by
+  ext <;> simp [mulVec, Mat2.mul, TCRing.left_distrib, TCRing.right_distrib,
+                TCRing.mul_assoc, add4_swap2]
+
+theorem dot_mulVec_transpose (A : Mat2 R) (u v : Vec2 R) :
+    dot (mulVec A u) v = dot u (mulVec (Mat2.transpose A) v) := by
+  simp only [dot, mulVec, Mat2.transpose, TCRing.left_distrib, TCRing.right_distrib,
+             TCRing.mul_assoc]
+  rw [mul_left_comm2 A.a11 u.x v.x, mul_left_comm2 A.a12 u.y v.x,
+      mul_left_comm2 A.a21 u.x v.y, mul_left_comm2 A.a22 u.y v.y]
+  exact add4_swap2 _ _ _ _
+
+end RingOps
+
+end Vec2
 
 -- ============================================================================
 -- 3×3 Matrices (`Mat3`) over TCCommRing
@@ -384,6 +692,137 @@ theorem det_transpose (A : Mat3 R) : det (transpose A) = det A := by
       TCRing.add_assoc (p1 + -n1) (-n2 + p2) (p3 + -n3)]
   congr 1
   rw [add4_swap3 (-n2) p3 p2 (-n3), add4_swap3 (-n2) p2 p3 (-n3)]
+
+def zero : Mat3 R :=
+  ⟨0, 0, 0,
+   0, 0, 0,
+   0, 0, 0⟩
+
+def add (A B : Mat3 R) : Mat3 R :=
+  ⟨A.a11 + B.a11, A.a12 + B.a12, A.a13 + B.a13,
+   A.a21 + B.a21, A.a22 + B.a22, A.a23 + B.a23,
+   A.a31 + B.a31, A.a32 + B.a32, A.a33 + B.a33⟩
+
+def smul (c : R) (A : Mat3 R) : Mat3 R :=
+  ⟨c * A.a11, c * A.a12, c * A.a13,
+   c * A.a21, c * A.a22, c * A.a23,
+   c * A.a31, c * A.a32, c * A.a33⟩
+
+def mul (A B : Mat3 R) : Mat3 R :=
+  ⟨A.a11 * B.a11 + A.a12 * B.a21 + A.a13 * B.a31,
+   A.a11 * B.a12 + A.a12 * B.a22 + A.a13 * B.a32,
+   A.a11 * B.a13 + A.a12 * B.a23 + A.a13 * B.a33,
+   A.a21 * B.a11 + A.a22 * B.a21 + A.a23 * B.a31,
+   A.a21 * B.a12 + A.a22 * B.a22 + A.a23 * B.a32,
+   A.a21 * B.a13 + A.a22 * B.a23 + A.a23 * B.a33,
+   A.a31 * B.a11 + A.a32 * B.a21 + A.a33 * B.a31,
+   A.a31 * B.a12 + A.a32 * B.a22 + A.a33 * B.a32,
+   A.a31 * B.a13 + A.a32 * B.a23 + A.a33 * B.a33⟩
+
+private theorem add3_swap3 (a1 a2 a3 b1 b2 b3 : R) :
+    ((a1 + a2) + a3) + ((b1 + b2) + b3) = ((a1 + b1) + (a2 + b2)) + (a3 + b3) := by
+  rw [add4_swap3 (a1 + a2) a3 (b1 + b2) b3, add4_swap3 a1 a2 b1 b2]
+
+private theorem sum9_swap (a11 a12 a13 a21 a22 a23 a31 a32 a33 : R) :
+    (((a11 + a12) + a13) + ((a21 + a22) + a23)) + ((a31 + a32) + a33) =
+    (((a11 + a21) + a31) + ((a12 + a22) + a32)) + ((a13 + a23) + a33) := by
+  rw [add3_swap3 a11 a12 a13 a21 a22 a23]
+  exact add3_swap3 (a11 + a21) (a12 + a22) (a13 + a23) a31 a32 a33
+
+theorem add_comm (A B : Mat3 R) : add A B = add B A := by
+  ext <;> simp [add, TCRing.add_comm]
+
+theorem add_assoc (A B C : Mat3 R) : add (add A B) C = add A (add B C) := by
+  ext <;> simp [add, TCRing.add_assoc]
+
+theorem zero_add (A : Mat3 R) : add zero A = A := by
+  ext <;> simp [add, zero, TCRing.zero_add]
+
+theorem add_zero (A : Mat3 R) : add A zero = A := by
+  ext <;> simp [add, zero, TCRing.add_zero]
+
+theorem transpose_id : transpose (id (R := R)) = id := rfl
+
+theorem transpose_zero : transpose (zero (R := R)) = zero := rfl
+
+theorem transpose_add (A B : Mat3 R) : transpose (add A B) = add (transpose A) (transpose B) :=
+  rfl
+
+theorem transpose_smul (c : R) (A : Mat3 R) : transpose (smul c A) = smul c (transpose A) := rfl
+
+theorem transpose_mul (A B : Mat3 R) : transpose (mul A B) = mul (transpose B) (transpose A) := by
+  ext <;> simp [transpose, mul, TCCommRing.mul_comm]
+
+theorem mul_id (A : Mat3 R) : mul A id = A := by
+  ext <;> simp [mul, id, Algebra.mul_zero, TCRing.mul_one, TCRing.add_zero, TCRing.zero_add]
+
+theorem id_mul (A : Mat3 R) : mul id A = A := by
+  ext <;> simp [mul, id, Algebra.zero_mul, TCRing.one_mul, TCRing.add_zero, TCRing.zero_add]
+
+theorem mul_zero (A : Mat3 R) : mul A zero = zero := by
+  ext <;> simp [mul, zero, Algebra.mul_zero, TCRing.add_zero]
+
+theorem zero_mul (A : Mat3 R) : mul zero A = zero := by
+  ext <;> simp [mul, zero, Algebra.zero_mul, TCRing.add_zero]
+
+theorem left_distrib (A B C : Mat3 R) : mul A (add B C) = add (mul A B) (mul A C) := by
+  ext <;> simp [mul, add, TCRing.left_distrib, add3_swap3]
+
+theorem right_distrib (A B C : Mat3 R) : mul (add A B) C = add (mul A C) (mul B C) := by
+  ext <;> simp [mul, add, TCRing.right_distrib, add3_swap3]
+
+theorem mul_assoc (A B C : Mat3 R) : mul (mul A B) C = mul A (mul B C) := by
+  ext <;> (
+    simp only [mul, TCRing.left_distrib, TCRing.right_distrib, TCRing.mul_assoc]
+    exact sum9_swap _ _ _ _ _ _ _ _ _
+  )
+
+theorem smul_zero (c : R) : smul c (zero (R := R)) = zero := by
+  ext <;> simp [smul, zero, Algebra.mul_zero]
+
+theorem zero_smul (A : Mat3 R) : smul 0 A = zero := by
+  ext <;> simp [smul, zero, Algebra.zero_mul]
+
+theorem one_smul (A : Mat3 R) : smul 1 A = A := by
+  ext <;> simp [smul, TCRing.one_mul]
+
+theorem mul_smul (a b : R) (A : Mat3 R) : smul (a * b) A = smul a (smul b A) := by
+  ext <;> simp [smul, TCRing.mul_assoc]
+
+theorem smul_add (c : R) (A B : Mat3 R) : smul c (add A B) = add (smul c A) (smul c B) := by
+  ext <;> simp [smul, add, TCRing.left_distrib]
+
+theorem add_smul (a b : R) (A : Mat3 R) : smul (a + b) A = add (smul a A) (smul b A) := by
+  ext <;> simp [smul, add, TCRing.right_distrib]
+
+theorem smul_mul_left (c : R) (A B : Mat3 R) : mul (smul c A) B = smul c (mul A B) := by
+  ext <;> simp [mul, smul, TCRing.left_distrib, TCRing.mul_assoc]
+
+theorem smul_mul_right (c : R) (A B : Mat3 R) : mul A (smul c B) = smul c (mul A B) := by
+  ext <;> simp [mul, smul, TCRing.left_distrib, mul_left_comm3]
+
+theorem trace_zero : trace (zero (R := R)) = 0 := by
+  simp [trace, zero, TCRing.add_zero]
+
+theorem trace_id : trace (id (R := R)) = 1 + 1 + 1 := rfl
+
+theorem trace_add (A B : Mat3 R) : trace (add A B) = trace A + trace B := by
+  simp [trace, add, add3_swap3]
+
+theorem trace_smul (c : R) (A : Mat3 R) : trace (smul c A) = c * trace A := by
+  simp [trace, smul, TCRing.left_distrib]
+
+theorem trace_mul_comm (A B : Mat3 R) : trace (mul A B) = trace (mul B A) := by
+  simp only [trace, mul]
+  rw [TCCommRing.mul_comm A.a11 B.a11, TCCommRing.mul_comm A.a12 B.a21,
+      TCCommRing.mul_comm A.a13 B.a31, TCCommRing.mul_comm A.a21 B.a12,
+      TCCommRing.mul_comm A.a22 B.a22, TCCommRing.mul_comm A.a23 B.a32,
+      TCCommRing.mul_comm A.a31 B.a13, TCCommRing.mul_comm A.a32 B.a23,
+      TCCommRing.mul_comm A.a33 B.a33]
+  exact sum9_swap _ _ _ _ _ _ _ _ _
+
+theorem det_zero : det (zero (R := R)) = 0 := by
+  simp [det, zero, Algebra.zero_mul, neg_zero_eq, TCRing.add_zero]
 
 end RingOps
 
