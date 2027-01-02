@@ -44,7 +44,8 @@ def match_glob(path: str, pattern: str) -> bool:
     norm_pat = normalize_path(pattern)
     if norm_pat.endswith("/**"):
         prefix = norm_pat[:-3]
-        return norm_path == prefix or norm_path.startswith(prefix + "/")
+        if not any(ch in prefix for ch in "*?[") and all(prefix.split("/")):
+            return norm_path == prefix or norm_path.startswith(prefix + "/")
     path_parts = [p for p in norm_path.split("/") if p]
     pat_parts = [p for p in norm_pat.split("/") if p]
     return _match_segments(path_parts, pat_parts)
