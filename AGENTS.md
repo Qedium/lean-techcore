@@ -38,10 +38,10 @@ lake env lean TechCore/SpecCheck.lean
 lake env lean TechCore/Audit.lean
 ```
 
-## 3. Governance, CI Routing, PR Diff Bot & 4-Lane Agent Workflow
+## 3. Governance, CI Routing, PR Diff Bot & Concurrent Agent Workflow
 
-1. **4-Lane Concurrent Agent Workflow (`lane:agent-1..4`)**:
-   - Up to four concurrent agent workstreams may run in parallel on isolated branches/worktrees, tagged with `lane:agent-1`, `lane:agent-2`, `lane:agent-3`, or `lane:agent-4`.
+1. **Concurrent Agent Claim Workflow (`status:in-progress`)**:
+   - Concurrent agent workstreams run in parallel on isolated branches/worktrees, using `status:in-progress` on each claimed issue as the collision lock.
    - Keep lane scopes disjoint (avoid concurrent edits to `TechCore/SpecCheck.lean`, `formalization.yaml`, or `.github/ci-routes.json` across active lanes) and rebase/sync cleanly before entering the Merge Queue.
    - **Trae Cloud Continuous Queue**: Before starting a Trae Cloud session, read [.github/TRAE-CLOUD-AGENT.md](.github/TRAE-CLOUD-AGENT.md) (defaults to GOV-01 §7 continuous multi-issue queue until drained, forbids root `TODO.md`, and relies on doc self-discipline + GitHub Actions CI since desktop-only IDE hooks do not execute in Trae Cloud).
 2. **PR Governance Gate (`.github/workflows/pr-governance.yml` → `Qedium/.github/.github/actions/pr-governance`)**:
