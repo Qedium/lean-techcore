@@ -200,6 +200,44 @@ class CiRouterTests(unittest.TestCase):
         self.assertFalse(ci_router.match_glob("docs/a/b.md", "docs/*.md"))
         self.assertTrue(ci_router.match_glob("docs/a/b.md", "docs/**/*.md"))
 
+    def test_match_glob_prefix_fast_path_requires_literal_prefix(self) -> None:
+        # Wildcard prefixes before /** must fall through to segment matching.
+        self.assertTrue(ci_router.match_glob("a/x/b/y.py", "a/**/b/**"))
+        self.assertTrue(ci_router.match_glob("a/b/y.py", "a/**/b/**"))
+        self.assertTrue(ci_router.match_glob("a/x/b", "a/**/b/**"))
+        self.assertFalse(ci_router.match_glob("a/x/c/y.py", "a/**/b/**"))
+
+        self.assertTrue(ci_router.match_glob("a/b/x/c/y.py", "a/b/*/c/**"))
+        self.assertTrue(ci_router.match_glob("src/pkg/foo/bar.py", "src/*/foo/**"))
+        self.assertTrue(ci_router.match_glob("src/pkg/foo", "src/*/foo/**"))
+        self.assertFalse(ci_router.match_glob("src/p/q/foo/bar.py", "src/*/foo/**"))
+
+        self.assertTrue(ci_router.match_glob("dir/a/file.py", "dir/[ab]/**"))
+        self.assertTrue(ci_router.match_glob("dir/b/sub/file.py", "dir/[ab]/**"))
+        self.assertFalse(ci_router.match_glob("dir/c/file.py", "dir/[ab]/**"))
+        self.assertFalse(ci_router.match_glob("dir/[ab]/file.py", "dir/[ab]/**"))
+
+        self.assertTrue(ci_router.match_glob("dir/a1/file.py", "dir/a?/**"))
+        self.assertFalse(ci_router.match_glob("dir/a12/file.py", "dir/a?/**"))
+        self.assertFalse(ci_router.match_glob("dir/a/file.py", "dir/a?/**"))
+
+        # Literal prefixes continue to use exact directory-prefix matching.
+        self.assertTrue(ci_router.match_glob("scripts", "scripts/**"))
+        self.assertTrue(ci_router.match_glob("scripts/foo.py", "scripts/**"))
+        self.assertTrue(ci_router.match_glob("scripts/sub/bar.py", "scripts/**"))
+        self.assertFalse(ci_router.match_glob("scripts_extra/foo.py", "scripts/**"))
+        self.assertFalse(ci_router.match_glob("other/scripts/foo.py", "scripts/**"))
+        self.assertFalse(ci_router.match_glob("", "scripts/**"))
+
+        # Empty, double-slash, and root patterns behave consistently.
+        self.assertTrue(ci_router.match_glob("", "**"))
+        self.assertTrue(ci_router.match_glob("a/b", "**"))
+        self.assertTrue(ci_router.match_glob("", "/**"))
+        self.assertTrue(ci_router.match_glob("a/b", "/**"))
+        self.assertTrue(ci_router.match_glob("a/b.py", "a//**"))
+        self.assertFalse(ci_router.match_glob("a/b.py", ""))
+        self.assertTrue(ci_router.match_glob("", ""))
+
 
 if __name__ == "__main__":
     unittest.main()
