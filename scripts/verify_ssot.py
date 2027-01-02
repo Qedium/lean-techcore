@@ -110,7 +110,14 @@ _SPEC_TOKEN_RE = re.compile(
     rf"|(?P<assign_other>:=)",
     re.MULTILINE,
 )
-_LOCAL_BIND_RE = re.compile(r"\b(?:let|letI|have|haveI|suffices|obtain|replace|set)\b")
+_LOCAL_BIND_RE = re.compile(
+    r"(?<![A-Za-z0-9_'.])(?:let|letI|have|haveI|suffices|obtain|replace|set)(?![A-Za-z0-9_'.])"
+)
+_DECL_NAME_PREFIX_RE = re.compile(
+    rf"^[ \t]*(?:open\b[^\n]*?\bin[ \t]+)*"
+    rf"(?:(?:public|private|protected|noncomputable|partial|unsafe|local|scoped|meta)\b[ \t]+|@\[[^\]]*\][ \t]+)*"
+    rf"(?:theorem|lemma|def|abbrev|instance|axiom|opaque)[ \t]+{_DOTTED_IDENT}"
+)
 _OPEN_TOKEN_RE = re.compile(rf"\(|\)|→|->|{_DOTTED_IDENT}")
 _CMD_START_RE = re.compile(
     r"^[ \t]*(?:example|theorem|lemma|def|abbrev|instance|structure|inductive|class|axiom|opaque|variable|universe|set_option|#[A-Za-z_]+)\b"
@@ -137,6 +144,7 @@ class _ScopeFrame:
     kind: str  # "namespace" or "section"
     parts: tuple[str, ...]
     saved_open_count: int
+    paired_with_prev: bool = False
 
 
 def _ns_prefixes(frames: list[_ScopeFrame]) -> list[str]:
@@ -363,9 +371,11 @@ def spec_locks_declaration(spec_text: str, fq_name: str) -> bool:
             if kw == "namespace":
                 name_match = re.match(rf"({_DOTTED_IDENT})\b", rest)
                 if name_match:
-                    frames.append(
-                        _ScopeFrame("namespace", tuple(name_match.group(1).split(".")), len(opens))
-                    )
+                    open_count = len(opens)
+                    for i, part in enumerate(name_match.group(1).split(".")):
+                        frames.append(
+                            _ScopeFrame("namespace", (part,), open_count, paired_with_prev=i > 0)
+                        )
             elif kw == "section":
                 name_match = re.match(rf"({_IDENT_PART})\b", rest)
                 sec_parts = (name_match.group(1),) if name_match else ()
@@ -374,25 +384,25 @@ def spec_locks_declaration(spec_text: str, fq_name: str) -> bool:
                 name_match = re.match(rf"({_DOTTED_IDENT})\b", rest)
                 if not name_match:
                     if frames:
-                        frame = frames.pop()
-                        del opens[frame.saved_open_count :]
+                        while True:
+                            frame = frames.pop()
+                            del opens[frame.saved_open_count :]
+                            if not (frame.paired_with_prev and frames):
+                                break
                 else:
                     end_parts = tuple(name_match.group(1).split("."))
-                    if frames and frames[-1].parts == end_parts:
+                    n = len(end_parts)
+                    if n == 1 and frames and frames[-1].parts == end_parts:
                         frame = frames.pop()
                         del opens[frame.saved_open_count :]
                     elif (
-                        frames
-                        and frames[-1].kind == "namespace"
-                        and len(end_parts) < len(frames[-1].parts)
-                        and frames[-1].parts[-len(end_parts) :] == end_parts
+                        n <= len(frames)
+                        and all(f.kind == "namespace" for f in frames[-n:])
+                        and tuple(f.parts[0] for f in frames[-n:]) == end_parts
                     ):
-                        top = frames[-1]
-                        frames[-1] = _ScopeFrame(
-                            top.kind,
-                            top.parts[: -len(end_parts)],
-                            top.saved_open_count,
-                        )
+                        saved = frames[-n].saved_open_count
+                        del frames[-n:]
+                        del opens[saved:]
             pos = match.end()
             continue
 
@@ -419,7 +429,11 @@ def spec_locks_declaration(spec_text: str, fq_name: str) -> bool:
 
         stmt_start = max(clean.rfind("\n", 0, match.start()), clean.rfind(";", 0, match.start())) + 1
         stmt_prefix = clean[stmt_start : match.start()]
-        if _LOCAL_BIND_RE.search(stmt_prefix) or stmt_prefix.count("(") > stmt_prefix.count(")"):
+        if stmt_prefix.count("(") > stmt_prefix.count(")"):
+            pos = match.end()
+            continue
+        bind_prefix = _DECL_NAME_PREFIX_RE.sub("", stmt_prefix, count=1)
+        if _LOCAL_BIND_RE.search(bind_prefix):
             pos = match.end()
             continue
 

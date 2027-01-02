@@ -300,6 +300,110 @@ class VerifySsotTests(unittest.TestCase):
         self.assertTrue(ssot.spec_locks_declaration(next_cmd_after_local, "PureNSA.Q.archimedean"))
         self.assertTrue(ssot.spec_locks_declaration(default_param, "PureNSA.Q.archimedean"))
 
+    def test_spec_lock_partial_end_truncates_inner_opens(self) -> None:
+        # E5: partial `end B` closing part of `namespace A.B` must drop opens from `A.B`
+        # without dropping opens from outside `A.B`, and outer `namespace A` stays active.
+        repro = """
+        namespace A.B
+        open TechCore
+        end B
+        example : True := target
+        """
+        self.assertFalse(ssot.spec_locks_declaration(repro, "TechCore.target"))
+        self.assertTrue(ssot.spec_locks_declaration(repro, "A.target"))
+
+        # Preserves outer opens while dropping inner opens declared inside `namespace A.B`.
+        outer_open = """
+        open Outer
+        namespace A.B
+        open Inner
+        end B
+        example : True := outer_target
+        example : True := inner_target
+        """
+        self.assertTrue(ssot.spec_locks_declaration(outer_open, "Outer.outer_target"))
+        self.assertFalse(ssot.spec_locks_declaration(outer_open, "Inner.inner_target"))
+
+        # Full `end A.B` and bare `end` still close both segments and truncate inner opens.
+        full_end = """
+        namespace A.B
+        open TechCore
+        end A.B
+        example : True := target
+        """
+        bare_end = """
+        namespace A.B
+        open TechCore
+        end
+        example : True := target
+        """
+        self.assertFalse(ssot.spec_locks_declaration(full_end, "TechCore.target"))
+        self.assertFalse(ssot.spec_locks_declaration(full_end, "A.target"))
+        self.assertFalse(ssot.spec_locks_declaration(bare_end, "TechCore.target"))
+        self.assertFalse(ssot.spec_locks_declaration(bare_end, "A.target"))
+
+        # Multi-segment namespace with chained partial end and inner `open` between closes.
+        three_seg = """
+        namespace A.B.C
+        open InnerC
+        end C
+        open InnerB
+        end B
+        example : True := c_target
+        example : True := b_target
+        example : True := a_target
+        """
+        self.assertFalse(ssot.spec_locks_declaration(three_seg, "InnerC.c_target"))
+        self.assertFalse(ssot.spec_locks_declaration(three_seg, "InnerB.b_target"))
+        self.assertTrue(ssot.spec_locks_declaration(three_seg, "A.a_target"))
+
+        # `end A.B` must not cross a `section` boundary.
+        section_guard = """
+        namespace A
+        section B
+        open Inner
+        end A.B
+        example : True := target
+        """
+        self.assertTrue(ssot.spec_locks_declaration(section_guard, "Inner.target"))
+
+    def test_spec_lock_allows_decl_names_containing_local_bind_keywords(self) -> None:
+        # E6: top-level declarations whose names contain `set`, `let`, `have`, `replace`, etc.
+        for snippet, fq in (
+            ("theorem set.lock : True := TechCore.target\n", "TechCore.target"),
+            ("theorem Foo.set : True := TechCore.target\n", "TechCore.target"),
+            ("theorem Foo.let.bar : True := TechCore.target\n", "TechCore.target"),
+            ("theorem have.lock : True := TechCore.target\n", "TechCore.target"),
+            ("theorem replace.lock : True := TechCore.target\n", "TechCore.target"),
+            ("theorem set' : True := TechCore.target\n", "TechCore.target"),
+            ("theorem set : True := TechCore.target\n", "TechCore.target"),
+            ("theorem replace : True := TechCore.target\n", "TechCore.target"),
+            ("public theorem set.lock : True := TechCore.target\n", "TechCore.target"),
+            ("open TechCore in theorem set.lock : True := target\n", "TechCore.target"),
+            ("open TechCore in theorem set : True := target\n", "TechCore.target"),
+        ):
+            self.assertTrue(ssot.spec_locks_declaration(snippet, fq), f"expected lock for {snippet!r}")
+
+        # Real standalone/inline local bindings must still be rejected.
+        for snippet in (
+            "open TechCore\n  let x := target\n",
+            "open TechCore\n  (let x := target)\n",
+            "open TechCore\n  have h : Prop := target\n",
+            "open TechCore\n  have := target\n",
+            "open TechCore\n  set x := target\n",
+            "open TechCore\n  replace h := target\n",
+            "open TechCore\n  suffices h : Prop := target\n",
+            "open TechCore\n  obtain h := target\n",
+            "open TechCore\nexample : True := let x := target\n",
+            "open TechCore\nexample : True := (let x := target)\n",
+            "open TechCore\ntheorem set.lock : let x := target\n",
+            "open TechCore in let x := target\n",
+        ):
+            self.assertFalse(
+                ssot.spec_locks_declaration(snippet, "TechCore.target"),
+                f"expected rejection for {snippet!r}",
+            )
+
     def test_lean_lexer_guillemet_identifier_does_not_start_comment_or_string(self) -> None:
         src = (
             "def «a /- b» : Nat := 1\n"
